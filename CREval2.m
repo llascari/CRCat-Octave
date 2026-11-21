@@ -44,9 +44,15 @@ function [theResult,theNum,theDen] = CREval2(theNumCoef,theDenCoef,theFreq)
         error('Freq must be pure real or pure imaginary.')
     end % if max
     
+    aIsOctave = exist('OCTAVE_VERSION','builtin') ~= 0;
+
     % theNumOld = polyval(theNumCoef,aCFreqList);
     % polyval will not take vpa data. So implimenting it with a loop.
-    aNum = theNumCoef(1) * vpa( ones( 1,length(aFreqjw) ) );
+    if aIsOctave
+        aNum = theNumCoef(1) * ones( 1,length(aFreqjw) );
+    else
+        aNum = theNumCoef(1) * vpa( ones( 1,length(aFreqjw) ) );
+    end
     for iIndex = 2 : length(theNumCoef)
         aNum = aNum .* aFreqjw;
         aNum = theNumCoef(iIndex) + aNum;
@@ -54,7 +60,11 @@ function [theResult,theNum,theDen] = CREval2(theNumCoef,theDenCoef,theFreq)
     
     % theDenOld = polyval(theDenCoef,aCFreqList);
     % polyval will not take vpa data. So implimenting it with a loop.
-    aDen = theDenCoef(1) * vpa( ones( 1,length(aFreqjw) ) );
+    if aIsOctave
+        aDen = theDenCoef(1) * ones( 1,length(aFreqjw) );
+    else
+        aDen = theDenCoef(1) * vpa( ones( 1,length(aFreqjw) ) );
+    end
     for iIndex = 2 : length(theDenCoef)
         aDen = aDen .* aFreqjw;
         aDen = theDenCoef(iIndex) + aDen;

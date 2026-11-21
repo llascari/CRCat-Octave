@@ -105,9 +105,7 @@
                 if aVerbose
                     fprintf('Loading base catalog with no check that it is up-to-date. This could take a while.\n')
                 end % if aVerbose
-                aMatFile = load( aBaseCatName );
-                aFieldNames = fieldnames( aMatFile );
-                theCat = aMatFile.( aFieldNames{1} ); % Use info from present base catalog.
+                theCat = theCat.FromCatalogFile( aBaseCatName ); % Use info from present base catalog.
                 return
             end % if strcmp
             
@@ -115,9 +113,7 @@
                 if aVerbose
                     fprintf('Loading default catalog with no check that it is up-to-date. This could take a while.\n')
                 end % if aVerbose
-                aMatFile = load( aDefaultCatName );
-                aFieldNames = fieldnames( aMatFile );
-                theCat = aMatFile.( aFieldNames{1} ); % Use info from present base catalog.
+                theCat = theCat.FromCatalogFile( aDefaultCatName ); % Use info from present base catalog.
                 return
             end % if strcmp
             
@@ -125,9 +121,7 @@
                 if aVerbose
                     fprintf('Loading custom catalog with no check that it is up-to-date.\n')
                 end % if aVerbose
-                aMatFile = load( aCustomCatName );
-                aFieldNames = fieldnames( aMatFile );
-                theCat = aMatFile.( aFieldNames{1} ); % Use info from present base catalog.
+                theCat = theCat.FromCatalogFile( aCustomCatName ); % Use info from present base catalog.
                 return
             end % if strcmp
 
@@ -176,12 +170,9 @@
                     if aVerbose
                         fprintf( 'Regenerating the default catalog by appending the custom catalog to the base catalog. This could take a while.\n' );
                     end % aVerbose
-                    aMatFile = load( aBaseCatName );
-                    aFieldNames = fieldnames( aMatFile );
-                    theCat = aMatFile.( aFieldNames{1} );
-                    aMatFile = load( aCustomCatName );
-                    aFieldNames = fieldnames( aMatFile );
-                    aCustomCat = aMatFile.( aFieldNames{1} );
+                    theCat = theCat.FromCatalogFile( aBaseCatName );
+                    aCustomCat = CRCat('empty',0);
+                    aCustomCat = aCustomCat.FromCatalogFile( aCustomCatName );
                     theCat.Append( aCustomCat );
                     theCat.CheckSymVn; % Make sure symV and symVn are consistent.
                     theCat.Save('default');
@@ -191,9 +182,7 @@
                         fprintf('Loading default catalog. This could take a while.\n');
                     end % if aVerbose
                     % Just load the default file in and we are done, no update.
-                    aMatFile = load( aDefaultCatName );
-                    aFieldNames = fieldnames( aMatFile );
-                    theCat = aMatFile.( aFieldNames{1} );
+                    theCat = theCat.FromCatalogFile( aDefaultCatName );
                     theCat.CheckSymVn; % Make sure symV and the first part of symVn are the same.
                 end % if aVerbose
                 return;
@@ -215,9 +204,7 @@
                     if aVerbose
                         fprintf( 'Loading base catalog. This could take a while.\n' );
                     end % if aVerbose
-                    aMatFile = load( aBaseCatName );
-                    aFieldNames = fieldnames( aMatFile );
-                    theCat = aMatFile.( aFieldNames{1} ); % Use info from present base catalog.
+                    theCat = theCat.FromCatalogFile( aBaseCatName ); % Use info from present base catalog.
                     % Check to see if theCat.list has exactly up to date basic network data. If
                     % not, clear out-of-date networks.
                     if aVerbose
@@ -255,9 +242,7 @@
                     if aVerbose
                         fprintf( 'Loading custom catalog.\n' );
                     end % if aVerbose
-                    aMatFile = load( aCustomCatName );
-                    aFieldNames = fieldnames( aMatFile );
-                    theCat = aMatFile.( aFieldNames{1} ); % Use info from present custom catalog.
+                    theCat = theCat.FromCatalogFile( aCustomCatName ); % Use info from present custom catalog.
                     % Check to see if theCat.list has exactly up to date basic network data. If
                     % not, clear out-of-date networks.
                     if aVerbose
@@ -538,8 +523,12 @@
             % Catalogs folder of the same directory as the file this function is in.
             aStack = dbstack('-completenames');
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
-            aEnd = find( aFullPath=='\',1,'last' ); % Peel off the file name, we just want the path.
-            theFullPath = [ aStack(1).file(1:aEnd) 'Catalogs\ADefaultCatalog.mat' ];
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                aRepoRoot = fileparts(fileparts(aFullPath));
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ADefaultCatalog.mat');
+            else
+                theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ADefaultCatalog.mat');
+            end
             
         end % DefaultCatName
         
@@ -552,8 +541,12 @@
             % Catalogs folder of the same directory as the file this function is in.
             aStack = dbstack('-completenames');
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
-            aEnd = find( aFullPath=='\',1,'last' ); % Peel off the file name, we just want the path.
-            theFullPath = [ aStack(1).file(1:aEnd) 'Catalogs\ABaseCatalog.mat' ];
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                aRepoRoot = fileparts(fileparts(aFullPath));
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ABaseCatalog.mat');
+            else
+                theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ABaseCatalog.mat');
+            end
             
         end % BaseCatName
         
@@ -566,8 +559,12 @@
             % Catalogs folder of the same directory as the file this function is in.
             aStack = dbstack('-completenames');
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
-            aEnd = find( aFullPath=='\',1,'last' ); % Peel off the file name, we just want the path.
-            theFullPath = [ aStack(1).file(1:aEnd) 'Catalogs\ACustomCatalog.mat' ];
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                aRepoRoot = fileparts(fileparts(aFullPath));
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ACustomCatalog.mat');
+            else
+                theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ACustomCatalog.mat');
+            end
             
         end % CustomCatName
         
@@ -619,14 +616,23 @@
                 return;
             end
             
-            aTotalList = string( {theCat.list.name} ); % String array of all the component names in theCat.
-            aName = string( theName ); % Make sure theName is also a string or a string array.
+            aTotalList = {theCat.list.name}; % Cell array of all the component names in theCat.
+            aName = string( theName ); % Make sure theName is also text or a text array.
             
-            nId = numel( aName );
+            if iscell( aName )
+                nId = numel( aName );
+            else
+                nId = 1;
+            end
             theId(nId) = uint32(0); % Allocate memory.
             
             for iId = 1:nId
-                aFoundId = find( aTotalList==aName(iId) );
+                if iscell( aName )
+                    aRequestedName = char( aName{iId} );
+                else
+                    aRequestedName = char( aName );
+                end
+                aFoundId = find( strcmp( aTotalList,aRequestedName ) );
                 nFound = numel(aFoundId);
                 if nFound == 1
                     theId(iId) = uint32(aFoundId);
@@ -2461,6 +2467,77 @@
         end % Append
         
         
+        function theCat = FromCatalogFile( theCat,theCatalogName )
+            % Load a MAT catalog under MATLAB or a JSON catalog under Octave.
+
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                aJsonName = strrep(theCatalogName,'.mat','.json');
+                if exist(aJsonName,'file') == 2
+                    aRepoRoot = fileparts(fileparts(mfilename('fullpath')));
+                    addpath(fullfile(aRepoRoot,'octave'));
+                    aData = load_catalog_json(aJsonName);
+                else
+                    aMatFile = load(theCatalogName);
+                    aFieldNames = fieldnames(aMatFile);
+                    aData = aMatFile.(aFieldNames{1});
+                end
+                theCat = theCat.FromCatalogData(aData);
+                return;
+            end
+
+            aMatFile = load(theCatalogName);
+            aFieldNames = fieldnames(aMatFile);
+            theCat = theCat.FromCatalogData(aMatFile.(aFieldNames{1}));
+        end % FromCatalogFile
+
+
+        function theCat = FromCatalogData( theCat,aData )
+            % Import a MATLAB handle object or a plain Octave catalog structure.
+
+            if exist('OCTAVE_VERSION','builtin') ~= 0 && ...
+               isstruct(aData) && isfield(aData,'octave_catalog_format')
+                aRepoRoot = fileparts(fileparts(mfilename('fullpath')));
+                addpath(fullfile(aRepoRoot,'octave'));
+                aData = import_catalog_plain(aData);
+            end
+
+            if isa(aData,'CRCat')
+                theCat = aData;
+                return;
+            end
+
+            if isstruct(aData)
+                if isfield(aData,'fUnit')
+                    theCat.fUnit = aData.fUnit;
+                end
+                if isfield(aData,'fMult')
+                    theCat.fMult = aData.fMult;
+                end
+                if isfield(aData,'resUnit')
+                    theCat.resUnit = aData.resUnit;
+                end
+                if isfield(aData,'indUnit')
+                    theCat.indUnit = aData.indUnit;
+                end
+                if isfield(aData,'capUnit')
+                    theCat.capUnit = aData.capUnit;
+                end
+                if isfield(aData,'list')
+                    if iscell(aData.list)
+                        aList = repmat(struct(),1,numel(aData.list));
+                        for iEntry = 1:numel(aData.list)
+                            aList(iEntry) = aData.list{iEntry};
+                        end
+                        theCat.list = aList;
+                    else
+                        theCat.list = aData.list;
+                    end
+                end
+            end
+
+        end % FromCatalogData
+
+
         function Save( theCat,theSaveStr )
             % SaveAsBase( Cat,SaveStr ): Saves Cat as a catalog in the @CRCat
             % dir according to SaveStr as 'base', 'custom', or 'default'.
@@ -2470,15 +2547,30 @@
                 error('SaveStr option required.')
             end % if nargin
 
-            if strcmp(theSaveStr,'base')
-                save( theCat.BaseCatName,'theCat' );
-            elseif strcmp(theSaveStr,'custom')
-                save( theCat.CustomCatName,'theCat' );
-            elseif strcmp(theSaveStr,'default')
-                save( theCat.DefaultCatName,'theCat' );
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                aRepoRoot = fileparts(fileparts(mfilename('fullpath')));
+                addpath(fullfile(aRepoRoot,'octave'));
+                aCatalogData = export_catalog_plain(theCat);
+                if strcmp(theSaveStr,'base')
+                    save( theCat.BaseCatName,'aCatalogData','-v7' );
+                elseif strcmp(theSaveStr,'custom')
+                    save( theCat.CustomCatName,'aCatalogData','-v7' );
+                elseif strcmp(theSaveStr,'default')
+                    save( theCat.DefaultCatName,'aCatalogData','-v7' );
+                else
+                    error( 'Unrecognized option, ''%s''.',theSaveStr );
+                end % ~strcmp
             else
-                error( 'Unrecognized option, ''%s''.',theSaveStr );
-            end % ~strcmp
+                if strcmp(theSaveStr,'base')
+                    save( theCat.BaseCatName,'theCat' );
+                elseif strcmp(theSaveStr,'custom')
+                    save( theCat.CustomCatName,'theCat' );
+                elseif strcmp(theSaveStr,'default')
+                    save( theCat.DefaultCatName,'theCat' );
+                else
+                    error( 'Unrecognized option, ''%s''.',theSaveStr );
+                end % ~strcmp
+            end
 
         end % Save
         
@@ -2985,8 +3077,8 @@
             for aId = 1:length( theCat.list )
                 if numel( aCkCat.list(aId).symV )  ~= numel( theCat.list(aId).symV )  || ...
                    numel( aCkCat.list(aId).symVn ) ~= numel( theCat.list(aId).symVn ) || ...
-                   any( ~strcmp( string(aCkCat.list(aId).symV),  string(theCat.list(aId).symV)  ) ) || ...
-                   any( ~strcmp( string(aCkCat.list(aId).symVn), string(theCat.list(aId).symVn) ) ) || ...
+                   any( ~strcmp( char(aCkCat.list(aId).symV),  char(theCat.list(aId).symV)  ) ) || ...
+                   any( ~strcmp( char(aCkCat.list(aId).symVn), char(theCat.list(aId).symVn) ) ) || ...
                    ~isequal( aCkCat.list(aId).nodes, theCat.list(aId).nodes ) || ...
                    ~strcmp( aCkCat.list(aId).name, theCat.list(aId).name ) || ...
                    isempty( theCat.list(aId).symC )

@@ -25,6 +25,8 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
 % CRCat and associated software is licensed under the MIT open software
 % license. See the file LICENSE.TXT in the main directory.
 
+    aIsOctave = exist('OCTAVE_VERSION','builtin') ~= 0;
+
     if any(size(theFreq) ~= size(theY)) || ~isrow(theY)
         theA = [];
         theB = [];
@@ -71,7 +73,7 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
         theReturnCode = -2;
         return; % Not enough data in theY to solve for CR coef or not enough CR coef.
     end
-    
+
     % Set up the full matrix.
     aFull = FillMatrix( theY,theFreq,aNmax,aMmax );
 
@@ -98,7 +100,12 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
                 aCount = aCount+1;
                 aABFlag(iNormIndex) = false; % So will remove norm row,col from aWork matrix, to be used for RHS.
                 aWork = aFull( aABFlag, aABFlag ); % Remove unneded rows and cols.
-                aNewCond = cond( aWork ); % Very big condition number is bad.
+                if isa( aWork,'sym' )
+                    aNumericWork = double( aWork );
+                    aNewCond = cond( aNumericWork ); % Avoid symbolic PrecisionExhausted in Octave.
+                else
+                    aNewCond = cond( aWork ); % Very big condition number is bad.
+                end
                 if ( aNewCond < aBestCond )
                     aBestNormIndex = iNormIndex;
                     aBestCond = aNewCond;
@@ -110,7 +117,11 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
 %aBestNormIndex = 1; % DISABLE FINDING BEST NORM INDEX, comment out this line and un-comment above section to enable.
         
     % Evaluate the solution.
-    aSolution = vpa( zeros( 1,length(aABFlag) ) );
+    if aIsOctave
+        aSolution = zeros( 1,length(aABFlag) );
+    else
+        aSolution = vpa( zeros( 1,length(aABFlag) ) );
+    end
     aABFlag(aBestNormIndex) = false; % So will remove norm row,col from aWork matrix, to be used for RHS.
     aWork = aFull( aABFlag, aABFlag ); % Remove unneded rows and cols.
     aRHS = -aFull( aABFlag, aBestNormIndex ); % Make the RHS and solve for the coef.
@@ -139,16 +150,31 @@ function theFull = FillMatrix( theY,theFreq,theNmax,theMmax )
 % this routine. jcr18Feb2015.
 % Modified so that jW can be passed as real or imaginary frequency. jcr06apr2023
 
-    % Convert input data to vpa (Variable Precision Arithmetic).
-    aY = vpa(theY);
+    aIsOctave = exist('OCTAVE_VERSION','builtin') ~= 0;
+
+    % Convert input data to vpa (Variable Precision Arithmetic) in MATLAB.
+    % GNU Octave uses the numeric path to avoid symbolic floating-point conversion warnings.
+    if aIsOctave
+        aY = double(theY);
+    else
+        aY = vpa(theY);
+    end
 
     % This routine requires a real aW radian frequency.
     % Make sure aW is real with zero imag part and make it a radian freq.
     % no matter if theFreq was passed as pure real or pure imaginary.
     if max( imag(theFreq) ) < 1e-30
-        aW = vpa( 2*pi*theFreq );
+        if aIsOctave
+            aW = 2*pi*theFreq;
+        else
+            aW = vpa( 2*pi*theFreq );
+        end
     elseif max( real(theFreq) ) < 1e-30
-        aW = vpa( imag(2*pi*theFreq) );
+        if aIsOctave
+            aW = imag(2*pi*theFreq);
+        else
+            aW = vpa( imag(2*pi*theFreq) );
+        end
     else
         error('Freq must be pure real or pure imaginary.')
     end % if max
@@ -159,17 +185,28 @@ function theFull = FillMatrix( theY,theFreq,theNmax,theMmax )
 
     aMax = max(theNmax,theMmax); %This is how manny of each statistic that we will need.
 
-    aWSum = vpa( zeros(1,aMax) ); %This is where we will store the statistics.
-    aGSum = vpa( zeros(1,aMax) );
-    aBSum = vpa( zeros(1,aMax) );
-    aYSum = vpa( zeros(1,aMax) );
-
-    aWPwr = vpa( ones( 1,length(theFreq) ) );   % Intermediate storage for frequency to the nth power.
+    if aIsOctave
+        aWSum = zeros(1,aMax);
+        aGSum = zeros(1,aMax);
+        aBSum = zeros(1,aMax);
+        aYSum = zeros(1,aMax);
+        aWPwr = ones( 1,length(theFreq) );
+    else
+        aWSum = vpa( zeros(1,aMax) ); %This is where we will store the statistics.
+        aGSum = vpa( zeros(1,aMax) );
+        aBSum = vpa( zeros(1,aMax) );
+        aYSum = vpa( zeros(1,aMax) );
+        aWPwr = vpa( ones( 1,length(theFreq) ) );   % Intermediate storage for frequency to the nth power.
+    end
     for iIndex = (1:aMax) % Do the even power stats, pwr = 2*(iIndex - 1).
         aWSum(iIndex) = sum( aWPwr );
         aGSum(iIndex) = dot( real(aY), aWPwr );
         aYSum(iIndex) = dot( aYmag2, aWPwr );
-        aWPwr = vpa( aWPwr .* aW2 );
+        if aIsOctave
+            aWPwr = aWPwr .* aW2;
+        else
+            aWPwr = vpa( aWPwr .* aW2 );
+        end
     end
 
     aWPwr = aW;
@@ -180,7 +217,11 @@ function theFull = FillMatrix( theY,theFreq,theNmax,theMmax )
 
     % Stats are done. Fill the matrix.
     aNMmax = theMmax + theNmax;
-    theFull = vpa( zeros( aNMmax, aNMmax ) );
+    if aIsOctave
+        theFull = zeros( aNMmax, aNMmax );
+    else
+        theFull = vpa( zeros( aNMmax, aNMmax ) );
+    end
 
     % We first fill the upper triangular part of the matrix and then make it symmetric.
     % NOTE: theFull matrix rows/cols are ordered so An is first row/col, then An-1,

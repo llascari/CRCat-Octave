@@ -332,7 +332,7 @@ function TestBody(theName,theF,theZ,theAGood,theBGood,theAFlag,theBFlag,theFlagG
     if isempty(theAGood) && isempty(aA2) && isempty(theBGood) && isempty(aB2)
         aError = 0;
     elseif length(theAGood) == length(aA2) && length(theBGood) == length(aB2)
-        aError = norm( theAGood - aA2 ) + norm( theBGood - aB2 );
+        aError = double( norm( theAGood - aA2 ) ) + double( norm( theBGood - aB2 ) );
     else
         aError = inf;
     end
