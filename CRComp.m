@@ -56,7 +56,11 @@
                     return % Nothing to do.
                 end % if nComp
                 
-                theComp( sizeComp(1),sizeComp(2)  ) = CRComp; % Allocating the last one allocates the entire array.
+                if nComp > 1
+                    theComp( sizeComp(1),sizeComp(2)  ) = CRComp; % Allocating the last one allocates the entire array.
+                end % if nComp
+                % Octave: indexed assignment to theComp would turn a scalar into an object
+                % array on which obj.Method(...) calls fail, so assign through a handle copy.
                 nCat = numel(theCat.list);
             
                 for iC = 1:nComp % Initialize each individual CRComp structure.
@@ -71,29 +75,32 @@
                     end % if ~isnumeric
                     
                     if aId>0 && aId<=nCat
+                        aComp = theComp(iC);
                         aCatItem = theCat.list( aId );
-                        theComp(iC).symY = aCatItem.symA / aCatItem.symB; % Symbolic equation for admittance in terms of RLC values.
-                        theComp(iC).symC = aCatItem.symC; % Symbolic CR poly coefficients, Ai and Bi.
-                        theComp(iC).symEL = aCatItem.symEL; % Symbolic equations to go from CRPoly coeff to RLC values.
-                        theComp(iC).symV = aCatItem.symV; % Symbolic variables for elements that can be synthesized.
-                        theComp(iC).symVn = aCatItem.symVn; % Symbolic variables for all elements in the component.
-                        [ theComp(iC).flagA,theComp(iC).flagB ] = theCat.Sig2Flags( aCatItem.flagSig );
+                        aComp.symY = aCatItem.symA / aCatItem.symB; % Symbolic equation for admittance in terms of RLC values.
+                        aComp.symC = aCatItem.symC; % Symbolic CR poly coefficients, Ai and Bi.
+                        aComp.symEL = aCatItem.symEL; % Symbolic equations to go from CRPoly coeff to RLC values.
+                        aComp.symV = aCatItem.symV; % Symbolic variables for elements that can be synthesized.
+                        aComp.symVn = aCatItem.symVn; % Symbolic variables for all elements in the component.
+                        [ aFlagA,aFlagB ] = theCat.Sig2Flags( aCatItem.flagSig );
+                        aComp.flagA = aFlagA;
+                        aComp.flagB = aFlagB;
                         if nargin == 2
-                            theComp(iC).valEL = aCatItem.testEL; % Set RLCs to default testing values.
+                            aComp.valEL = aCatItem.testEL; % Set RLCs to default testing values.
                         elseif numel(theValEL) == numel(aCatItem.symVn)
                             if nComp == 1
-                                theComp(iC).valEL = theValEL; % Set RLCs to passed values.
+                                aComp.valEL = theValEL; % Set RLCs to passed values.
                             else
                                 error('Only one component can be created when specifying custom element values.')
                             end % if nComp
                         elseif isempty(theValEL)
-                            theComp(iC).valEL = [];
+                            aComp.valEL = [];
                         else
                             error('Network Id %d requires %d element values but %d were passed.',aId,numel(aCatItem.symVn),numel(theValEL))
                         end % if nargin == 2
-                        theComp(iC).name = string( aCatItem.name );
-                        theComp(iC).node1 = uint32(0);
-                        theComp(iC).node2 = uint32(0);
+                        aComp.name = string( aCatItem.name );
+                        aComp.node1 = uint32(0);
+                        aComp.node2 = uint32(0);
                     else
                         if aId ~= 0
                             warning('CRComp: Index=%d, id=%d is not within the CRCat range. Allocating empty component.',iC,aId );
@@ -705,7 +712,7 @@
                     aStr = char( theComp.symVn(iEL) );
                     switch aStr(1)
                         case 'R'
-                            theELVals{2,iEL} = string( strcat( aScaleCharacter,char(937) ) ); % Greek letter Ohm.
+                            theELVals{2,iEL} = string( strcat( aScaleCharacter,CRComp.OhmChar() ) ); % Greek letter Ohm.
                         case 'L'
                             theELVals{2,iEL} = string( strcat( aScaleCharacter,'H' ) );
                         case 'C'
@@ -767,5 +774,17 @@
         
         
     end % CRComp methods
+
+    methods (Static)
+        function theOhm = OhmChar()
+            % Greek Ohm; Octave chars are UTF-8 bytes, so char(937) is out of range.
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                theOhm = char([206 169]);
+            else
+                theOhm = char(937);
+            end
+        end % OhmChar
+    end % methods (Static)
+
 end % CRComp
 

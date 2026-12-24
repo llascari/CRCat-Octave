@@ -2173,7 +2173,9 @@
                 end
 
                 % aSymV must be a subset of aSymVn.
-                if ~all( ismember( aSymV,aSymVn ) )
+                aSymVNames = arrayfun( @(i) char(aSymV(i)),1:numel(aSymV),'UniformOutput',false );
+                aSymVnNames = arrayfun( @(i) char(aSymVn(i)),1:numel(aSymVn),'UniformOutput',false );
+                if ~all( ismember( aSymVNames,aSymVnNames ) )
                     error('symV must be a subset of symVn.\n');
                 end % is ~all
 
@@ -2580,7 +2582,11 @@
             % FUnit = 'Hz' to 'THz', case insensitive. RLC set to correspond
             % so no changes in numbers. This can be done at anytime. 05Apr2015jcr
             
-            theCat.resUnit = char(937); % 'Ohm' --> Greek letter. Same no matter theFUnit;
+            if exist('OCTAVE_VERSION','builtin') ~= 0
+                theCat.resUnit = char([206 169]); % UTF-8 bytes for Greek Ohm; Octave chars are bytes.
+            else
+                theCat.resUnit = char(937); % 'Ohm' --> Greek letter. Same no matter theFUnit;
+            end
 
             switch upper(theFUnit)
                 case 'HZ'
@@ -2753,8 +2759,11 @@
 
                     theCat.SetSymAB( iCatId ); % Evaluate the numerator and denominator of the component admittance and store in symA and symB.
                     % flagSig is the signature of what coeffs are present in numerator and denominator.
-                    aFlagA = ~arrayfun( @(x) isequaln(x,sym(0)), coeffs( theCat.list(iCatId).symA,s,'All' ) );
-                    aFlagB = ~arrayfun( @(x) isequaln(x,sym(0)), coeffs( theCat.list(iCatId).symB,s,'All' ) );
+                    % Index elements explicitly; Octave arrayfun does not iterate over sym vectors.
+                    aCoeffA = coeffs( theCat.list(iCatId).symA,s,'All' );
+                    aCoeffB = coeffs( theCat.list(iCatId).symB,s,'All' );
+                    aFlagA = ~arrayfun( @(i) isequaln(aCoeffA(i),sym(0)), 1:numel(aCoeffA) );
+                    aFlagB = ~arrayfun( @(i) isequaln(aCoeffB(i),sym(0)), 1:numel(aCoeffB) );
     
                     % Build a character signature of this flagA/flagB combination.
                     aFlagSig = sprintf( '%d',aFlagA );

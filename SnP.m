@@ -149,7 +149,7 @@ classdef SnP < handle
             % If no FileName passed, or if FileName == '' or "", bring up a
             % GUI to select the file name. 22Nov2025
 
-            if nargin < 2 || theFileName == ""
+            if nargin < 2 || isempty( char(theFileName) )
                 aFileName = GetFileName;
             else
                 aFileName = char(theFileName);
