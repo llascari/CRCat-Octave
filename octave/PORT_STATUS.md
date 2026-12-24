@@ -50,11 +50,16 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   (IV-9 reached 9.6e-8), which caused most "no synthesis" mismatches against
   MATLAB. `CRFitTest`: 22/23 (only test 7 fails; it also fails in MATLAB R2025a).
   `CRFitAuto` hairpin S21 (previously stalled at RMS 7.7e-3) is being rechecked.
-- Entries generated before this fix that found no synthesis must be regenerated
-  (delete their `NNNN.json`, rerun the generator for those ids). Known MATLAB
-  mismatches: no synthesis in Octave for ids 29, 40, 56, 65, 81, 82, 83, 89, 90,
-  101, 110, 114, 115, 116, 120; extra solution rows for 32, 37, 88, 128.
-- Equivalence/degeneracy (`SameSet`) is not yet run under Octave.
+- After the `SolveMP` fix, the 19 entries that disagreed with MATLAB were
+  regenerated; 18 now match MATLAB exactly (solution-row counts and flagSig),
+  including 32, 37, and 88 which previously had extra rows. Id 128 (XV-3) is
+  still regenerating. Entries in flight when `CRFit` changed (about 134–145)
+  should be compared again after the run.
+- `SameSymConv` is ported (uses `CRSolve`). For 10 equivalent pairs the
+  transform counts match MATLAB's `symSame` and every transform reproduces the
+  base admittance. `SameSet` itself (all pairs) has not been run yet; it needs
+  the full base catalog first, and should get a resumable per-base-id tool like
+  the entry generator.
 
 ## Generating the catalog (Octave only)
 
@@ -124,13 +129,13 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 
 ## Continue here
 
-1. Regenerate the entries listed above (pre-`SolveMP` no-synthesis) and
-   compare again with the MATLAB reference (`/tmp/matref/base_ref.json`, dumped
-   once from the shipped MAT catalog; `/tmp/compare.py`). Check whether the extra
-   solution rows (32, 37, 88, 128) are valid (real, positive) or spurious.
+1. Compare all entries with the MATLAB reference after the run
+   (`python3 /tmp/compare.py [dir]`; `/tmp/matref/base_ref.json` was dumped once
+   from the shipped MAT catalog). Regenerate mismatches from about id 134 on
+   (generated while `CRFit` changed). Check 128 (XV-3).
 2. Let the full generation run finish. Fix remaining timeouts: solver strategy,
    `AltCalc*` (`'MaxDegree'` unsupported).
-3. Port `SameSet`/`SameSymConv` (solve normalization), then generate the custom
+3. Write a resumable per-base-id `SameSet` tool and run it, then generate the custom
    catalog, assemble base/custom/default JSON, and commit them.
 4. Octave-native test fixtures; README.
 
@@ -170,3 +175,4 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
   batched JSON import; JSON as the single Octave catalog format; load cache.
 - Octave `CRFit` solves normal equations in mpmath (`SolveMP`): IV-9 now
   synthesizes; `CRFitTest` 22/23. Documented a possible future Python port.
+- Regenerated the 19 MATLAB mismatches: 18 now match. Ported `SameSymConv`.
