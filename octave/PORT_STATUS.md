@@ -44,11 +44,16 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
 - Shipped `@CRCat/Catalogs/*.mat` and `CRCatTestData/*.mat` are MATLAB classdef
   objects and are unusable in Octave. The Octave catalog JSON replaces the
   former. Octave-native test fixtures for the latter are still to do.
-- `CRFitTest`: 20/23. Tests 7 and 18 also fail in MATLAB R2025a on this fork
-  (inherited). Test 17 fails only in Octave.
-- `CRFitAuto` cannot reach high accuracy in Octave: `CRFit` uses double
-  precision there, so the `digits()` escalation has no effect. For example,
-  hairpin S21 stalls at RMS 7.7e-3 against a 1e-5 target.
+- `CRFit` under Octave now solves the (badly conditioned) normal equations in
+  mpmath at `digits()` digits (`SolveMP`), matching MATLAB's `vpa` path. Before
+  this, correct synthesis solutions could miss the RMS < 1e-10 acceptance test
+  (IV-9 reached 9.6e-8), which caused most "no synthesis" mismatches against
+  MATLAB. `CRFitTest`: 22/23 (only test 7 fails; it also fails in MATLAB R2025a).
+  `CRFitAuto` hairpin S21 (previously stalled at RMS 7.7e-3) is being rechecked.
+- Entries generated before this fix that found no synthesis must be regenerated
+  (delete their `NNNN.json`, rerun the generator for those ids). Known MATLAB
+  mismatches: no synthesis in Octave for ids 29, 40, 56, 65, 81, 82, 83, 89, 90,
+  101, 110, 114, 115, 116, 120; extra solution rows for 32, 37, 88, 128.
 - Equivalence/degeneracy (`SameSet`) is not yet run under Octave.
 
 ## Generating the catalog (Octave only)
@@ -87,7 +92,7 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | `pycall_sympy__` multi-line code | pass a cellstr, one line per cell; tuple returns are multiple outputs | — |
 | sym objects are slow to rebuild from strings | batch with one SymPy call; native `save -binary` of syms is fast | Used in loader cache |
 | `solve(...,'MaxDegree',4)` unsupported | SymPy-specific path | Open (`AltCalcXXIX_5`) |
-| `vpa`/`digits` precision escalation not used in Octave CRFit | variable-precision or better-conditioned numeric solve | Open (`CRFit`, `CRFitAuto`) |
+| `vpa`/`digits` precision not available to Octave CRFit (double normal equations too ill-conditioned) | build and solve normal equations in mpmath via `pycall_sympy__` | Fixed (`CRFit` `SolveMP`); `CRFitAuto` being rechecked |
 
 ## Plan (milestones, in order)
 
@@ -119,15 +124,41 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 
 ## Continue here
 
-1. Let the full generation run finish. Then compare it with the MATLAB reference
-   (`/tmp/matref/base_ref.json`, from the shipped MAT catalog using MATLAB
-   once). Check which "no synthesis" entries are real, and whether the
-   solutions agree.
-2. Fix the remaining "no synthesis" and timeout cases. Candidates: `SetBestTestEL`/
-   `CRFit` conditioning, solver strategy, `AltCalc*` (`'MaxDegree'` unsupported).
+1. Regenerate the entries listed above (pre-`SolveMP` no-synthesis) and
+   compare again with the MATLAB reference (`/tmp/matref/base_ref.json`, dumped
+   once from the shipped MAT catalog; `/tmp/compare.py`). Check whether the extra
+   solution rows (32, 37, 88, 128) are valid (real, positive) or spurious.
+2. Let the full generation run finish. Fix remaining timeouts: solver strategy,
+   `AltCalc*` (`'MaxDegree'` unsupported).
 3. Port `SameSet`/`SameSymConv` (solve normalization), then generate the custom
    catalog, assemble base/custom/default JSON, and commit them.
-4. Octave-native test fixtures; CRFitAuto precision; README.
+4. Octave-native test fixtures; README.
+
+## Possible future path: a native Python port
+
+Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
+
+- **Why consider it.** Octave's Symbolic package already delegates all symbolic
+  work to SymPy, and `CRFit` now uses mpmath, so the hard math already runs in
+  Python. Most Octave porting effort goes to Octave-specific quirks (classdef
+  dispatch, Symbolic API differences, Octave-to-Python call overhead), which
+  helpers such as `CRNumDen`, `CRSolve`, and `CRSymHas` exist only to work
+  around. Python has a larger open-source and RF audience (numpy, scikit-rf),
+  standard packaging (`pip`), testing (pytest), and CI.
+- **Cost.** About 12,300 lines of MATLAB in 27 files, mostly `@CRCat/CRCat.m`
+  (~6,200), `CRComp.m`, `SnP.m`, `CRFit.m`, and `CRFitAuto.m`. Rough estimate:
+  4–6 weeks for a faithful, validated port, versus 1–2 weeks to finish the
+  Octave port.
+- **What carries over.** The JSON catalog format and generated entries (their
+  expressions are SymPy strings); the resumable per-entry generator design; the
+  MATLAB reference comparison; the lessons in this document. Touchstone I/O
+  could use scikit-rf or a port of `SnP`.
+- **Trade-offs.** Octave keeps one codebase that also runs in MATLAB, so
+  upstream MATLAB changes and existing user scripts keep working. Python would
+  be a separate codebase with a different API (0-based indexing, Python style).
+- **Middle path.** Finish the Octave catalog generation, then build a Python
+  package that reads the same JSON catalogs, so both share one catalog format.
+  Keep the catalog JSON schema stable for this reason.
 
 ## Log
 
@@ -137,3 +168,5 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 - Rational normalization, solve/has helpers, `FillOneId`/`ProbeFill`; Octave-only
   synthesis for entries 1–20 verified. Resumable generator and assembler;
   batched JSON import; JSON as the single Octave catalog format; load cache.
+- Octave `CRFit` solves normal equations in mpmath (`SolveMP`): IV-9 now
+  synthesizes; `CRFitTest` 22/23. Documented a possible future Python port.

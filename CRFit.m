@@ -123,11 +123,19 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
         aSolution = vpa( zeros( 1,length(aABFlag) ) );
     end
     aABFlag(aBestNormIndex) = false; % So will remove norm row,col from aWork matrix, to be used for RHS.
-    aWork = aFull( aABFlag, aABFlag ); % Remove unneded rows and cols.
-    aRHS = -aFull( aABFlag, aBestNormIndex ); % Make the RHS and solve for the coef.
-    aSolution( aABFlag ) = aWork \ aRHS;
+    if aIsOctave
+        % The normal equations are badly conditioned, so solve them in
+        % multiprecision (mpmath, digits() digits) as MATLAB does with vpa.
+        aSolution = SolveMP( theY,theFreq,aNmax,aMmax,aABFlag,aBestNormIndex );
+    else
+        aWork = aFull( aABFlag, aABFlag ); % Remove unneded rows and cols.
+        aRHS = -aFull( aABFlag, aBestNormIndex ); % Make the RHS and solve for the coef.
+        aSolution( aABFlag ) = aWork \ aRHS;
+    end
 
-    if any( isnan(aSolution) )
+    if isempty( aSolution ) || any( isnan(aSolution) )
+        theA = [];
+        theB = [];
         theReturnCode = -3; % No solution found, matrix to solve for ab coeff is singluar.
         return;
     end
@@ -138,6 +146,57 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
     theReturnCode = 1;
     
 end % CRFit 
+
+
+function theSolution = SolveMP( theY,theFreq,theNmax,theMmax,theABFlag,theNormIndex )
+% Solution = SolveMP( Y,Freq,Nmax,Mmax,ABFlag,NormIndex ): GNU Octave only.
+% Builds the same normal matrix as FillMatrix, real(M'*M) with
+% M = [ s.^(Nmax-1:-1:0), -Y.*s.^(Mmax-1:-1:0) ], s = j*w, and solves it
+% with the NormIndex coefficient set to 1, all in mpmath at digits() digits.
+% Returns a sym row vector of Floats, or [] if the matrix is singular.
+
+    if max( imag(theFreq) ) < 1e-30
+        aW = 2*pi*real(theFreq);
+    else
+        aW = imag(2*pi*theFreq);
+    end
+    aY = double( theY );
+    aData = sprintf( '%.17g ',[ aW(:).'; real(aY(:)).'; imag(aY(:)).' ] );
+    aCode = { ...
+        'import mpmath'
+        'ctx = mpmath.mp.clone()'
+        'ctx.dps = int(_ins[0])'
+        'N, M, nidx = int(_ins[1]), int(_ins[2]), int(_ins[3]) - 1'
+        'mask = [c == "1" for c in _ins[4]]'
+        'v = [ctx.mpf(x) for x in _ins[5].split()]'
+        'rows = []'
+        'for k in range(0, len(v), 3):'
+        '    s = ctx.mpc(0, v[k]); y = ctx.mpc(v[k+1], v[k+2])'
+        '    rows.append([s**p for p in range(N-1, -1, -1)] + [-y*s**p for p in range(M-1, -1, -1)])'
+        'n = N + M'
+        'F = [[ctx.re(ctx.fsum(ctx.conj(r[i])*r[j] for r in rows)) for j in range(n)] for i in range(n)]'
+        'keep = [i for i in range(n) if mask[i] and i != nidx]'
+        'A = ctx.matrix([[F[i][j] for j in keep] for i in keep])'
+        'b = ctx.matrix([-F[i][nidx] for i in keep])'
+        'try:'
+        '    x = ctx.lu_solve(A, b)'
+        'except ZeroDivisionError:'
+        '    return sp.Matrix(0, 0, []),'
+        'sol = [sp.Integer(0)]*n'
+        'for i, xi in zip(keep, x):'
+        '    sol[i] = sp.Float(xi, ctx.dps)'
+        'sol[nidx] = sp.Integer(1)'
+        'return sp.Matrix([sol]),'
+        };
+    aMask = char( '0' + logical(theABFlag) );
+    aMask( theNormIndex ) = '1';
+    theSolution = pycall_sympy__( aCode,sprintf('%d',digits()),sprintf('%d',theNmax), ...
+        sprintf('%d',theMmax),sprintf('%d',theNormIndex),aMask,aData );
+    if isempty( theSolution )
+        theSolution = [];
+    end
+
+end % CRFit > SolveMP
 
 
 function theFull = FillMatrix( theY,theFreq,theNmax,theMmax )
