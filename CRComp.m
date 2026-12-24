@@ -162,11 +162,11 @@
             aNumVn = numel( theComp(1).symVn );
 
             if aNumVn > aNumV % Store the sybolic names and values of the RLCs that are not synthesized.
-                aSymVnFixed = setdiff( theComp(1).symVn,theComp(1).symV );
+                aSymVnFixed = theComp(1).symVn( ~CRSymHas( theComp(1).symVn,theComp(1).symV ) );
                 % Make sure we have values for these elements.
                 if nargin < 4 || isempty(theValVnFixed)
                     % No fixed element values were passed. Use whatever is already in the component.
-                    theValVnFixed = theComp.valEL( has(theComp.symVn,aSymVnFixed) );
+                    theValVnFixed = theComp(1).valEL( CRSymHas(theComp(1).symVn,aSymVnFixed) );
                 end % if nargin
                 [ aNumCases,aNumValues ] = size( theValVnFixed );
                 if aNumValues ~= aNumVn - aNumV
@@ -210,11 +210,11 @@
 
                     if aNumVn > aNumV % Substitute in the fixed values into the aSymEL variables.
                         aSymEL = subs( aSymEL, aSymVnFixed, theValVnFixed(iCase,:) );
-                        theComp(1).valEL( iValRow:iValRow+aNumSolutions-1,has(theComp.symVn,aSymVnFixed) ) = ...
+                        theComp(1).valEL( iValRow:iValRow+aNumSolutions-1,CRSymHas(theComp(1).symVn,aSymVnFixed) ) = ...
                             repmat( theValVnFixed(iCase,:),aNumSolutions,1 );
                     end % if aNumVn
 
-                    theComp(1).valEL( iValRow:iValRow+aNumSolutions-1,has(theComp.symVn,theComp.symV) ) = double( aSymEL );
+                    theComp(1).valEL( iValRow:iValRow+aNumSolutions-1,CRSymHas(theComp(1).symVn,theComp(1).symV) ) = double( aSymEL );
 
                     iValRow = iValRow + aNumSolutions;
                 catch

@@ -2229,9 +2229,9 @@
                 end % for iV
 
                 aResult = aN\aB;
-                [ aSymA,aSymB ] = numden( 1.0/aResult(1) );
-                theCat.list(aId).symA = simplify( aSymA );
-                theCat.list(aId).symB = simplify( aSymB );
+                [ aSymA,aSymB ] = CRNumDen( 1/aResult(1) );
+                theCat.list(aId).symA = aSymA;
+                theCat.list(aId).symB = aSymB;
                 
             end % for aId
             
@@ -2540,6 +2540,38 @@
         end % FromCatalogData
 
 
+        function theReport = ProbeFill( theCat,theTargetStr,theIdList )
+            % Report = ProbeFill( Cat,TargetStr,IdList ): Development aid for
+            % porting. Initialize Cat for TargetStr ('base' or 'custom') if
+            % Cat.list is empty, then fill each Id in IdList independently,
+            % catching errors. Report is a struct array with fields id, name,
+            % ok, seconds, and message. Equivalence (SameSet) is not done.
+
+            if isempty( theCat.list )
+                theCat.Init( theTargetStr );
+            end % if isempty
+            if nargin < 3 || isempty( theIdList )
+                theIdList = 1:numel( theCat.list );
+            end % if nargin
+            theCat.CheckSymVn;
+
+            theReport = struct( 'id',num2cell(theIdList),'name','','ok',false,'seconds',0,'message','' );
+            for iR = 1:numel( theIdList )
+                aId = theIdList( iR );
+                theReport(iR).name = theCat.list(aId).name;
+                aTic = tic;
+                try
+                    theCat.FillOneId( aId );
+                    theReport(iR).ok = true;
+                catch aErr
+                    theReport(iR).message = aErr.message;
+                end % try
+                theReport(iR).seconds = toc( aTic );
+            end % for iR
+
+        end % ProbeFill
+
+
         function Save( theCat,theSaveStr )
             % SaveAsBase( Cat,SaveStr ): Saves Cat as a catalog in the @CRCat
             % dir according to SaveStr as 'base', 'custom', or 'default'.
@@ -2736,14 +2768,6 @@
             % Returns MoreToDo, the number of components left to do if limited.
             % To do the entire fill of theCat.list, set to 2*numel(theCat.list). jcr17Feb2025
             
-            % Set up vectors with synbolic representations all possible coefficients.
-            aMaxNumTerms = 21; % e.g., a0 to a20. If bigger circuits analyzed, add more terms.
-            syms a20 a19 a18 a17 a16 a15 a14 a13 a12 a11 a10 a9 a8 a7 a6 a5 a4 a3 a2 a1 a0;
-            syms b20 b19 b18 b17 b16 b15 b14 b13 b12 b11 b10 b9 b8 b7 b6 b5 b4 b3 b2 b1 b0;
-            syms s; % Complex frequency, j * omega.
-            aAAll = [a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20]; % Template for symbolic representation of numerator coef.
-            aBAll = [b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16 b17 b18 b19 b20]; % Template for symbolic representation of denominator coef.
-            
             aCountLimit = theMoreToDo;
             aCount = 0; % Number of components completed.
             
@@ -2754,54 +2778,8 @@
                     aCount = aCount + 1;
                     fprintf('\nCat Id %d, %s: Solving for synthesis equations.\n',iCatId,theCat.list(iCatId).name);
 
-                    % aNumRLC = theCat.NumRLC( iCatId ); % Number of RLCs to be solved for.
-                    aNumRLCn = theCat.NumRLCn( iCatId ); % Number of RLCs used in the nodal description.
+                    theCat.FillOneId( iCatId );
 
-                    theCat.SetSymAB( iCatId ); % Evaluate the numerator and denominator of the component admittance and store in symA and symB.
-                    % flagSig is the signature of what coeffs are present in numerator and denominator.
-                    % Index elements explicitly; Octave arrayfun does not iterate over sym vectors.
-                    aCoeffA = coeffs( theCat.list(iCatId).symA,s,'All' );
-                    aCoeffB = coeffs( theCat.list(iCatId).symB,s,'All' );
-                    aFlagA = ~arrayfun( @(i) isequaln(aCoeffA(i),sym(0)), 1:numel(aCoeffA) );
-                    aFlagB = ~arrayfun( @(i) isequaln(aCoeffB(i),sym(0)), 1:numel(aCoeffB) );
-    
-                    % Build a character signature of this flagA/flagB combination.
-                    aFlagSig = sprintf( '%d',aFlagA );
-                    if length(aFlagA) > aMaxNumTerms || length(aFlagB) > aMaxNumTerms
-                        error('Too many terms in symbolic poly for component id = %d, %s.',iCatId,theCat.list(iCatId).name);
-                    end % if length
-                    aFlagSig = strcat( aFlagSig,'-');
-                    theCat.list(iCatId).flagSig = strcat( aFlagSig,sprintf( '%d',aFlagB ) );
-                    
-                    % Set a default testEL vector. Values will then be tuned for sensitivity.
-                    if isempty( theCat.list(iCatId).testEL ) % If something is already set, leave it alone.
-                        theCat.list(iCatId).testEL = linspace( 1,double(aNumRLCn),double(aNumRLCn) );
-                        % Make any capacitor values 0.01 times smaller, so they don't short anything out.
-                        for iV = 1:aNumRLCn
-                            aVarName = char( theCat.list(iCatId).symVn(iV) );
-                            if ( aVarName(1) == 'C' )
-                                theCat.list(iCatId).testEL(iV) = theCat.list(iCatId).testEL(iV) * 0.01;
-                            end % if aVarName
-                        end % for iV
-                        theCat.SetBestTestEL( iCatId ); % Tune the testEL values so all have significant effect on Y.
-                    end % if isempty
-    
-                    % Build vectors with symbolic reps of all the coef actually being used for this component.
-                    aCa = aAAll( aFlagA(end:-1:1) ); % Symbolic numerator coef, a0 a1 ...
-                    aCb = aBAll( aFlagB(end:-1:1) ); % Symbolic denominator coef, b0 b1 ...
-                    theCat.list(iCatId).symC = [ aCa(end:-1:1) aCb(end:-1:1) ]; % This is the order generated by CRFit.
-                    % Normalize aC and aV, below, so lowest order s^i term (usually DC) numerator coef, aC(1) and aV(1), is 1.
-                    aC = [ aCa(2:end) aCb ]/aCa(1); % This is the order generated by [aV] = coeffs([symA symB]).
-                    aVtmp = [ coeffs( theCat.list(iCatId).symA,s ) coeffs( theCat.list(iCatId).symB,s ) ]; % Num and Den coeff in terms of RLC.
-                    aV = aVtmp(2:end) / aVtmp(1); % We load the normalized coef because we already know that 1 == 1.
-                    aVmC = aV - aC; % Set equal to zero and solve for RLCs.
-
-                    theCat.SetSynthEqn( iCatId,aVmC );
-                    
-                    % Set the zeros and poles.
-                    theCat.Zeros( iCatId );
-                    theCat.Poles( iCatId );
-                    
                 end % if aCount
 
             end % for iCatId
@@ -2821,6 +2799,73 @@
         end % FinishCatFill
         
                 
+        function FillOneId( theCat,iCatId )
+            % FillOneId( Cat,Id ): Admittance, flag signature, test EL values,
+            % synthesis equations, zeros and poles for one Id.
+
+            % Set up vectors with synbolic representations all possible coefficients.
+            aMaxNumTerms = 21; % e.g., a0 to a20. If bigger circuits analyzed, add more terms.
+            syms a20 a19 a18 a17 a16 a15 a14 a13 a12 a11 a10 a9 a8 a7 a6 a5 a4 a3 a2 a1 a0;
+            syms b20 b19 b18 b17 b16 b15 b14 b13 b12 b11 b10 b9 b8 b7 b6 b5 b4 b3 b2 b1 b0;
+            syms s; % Complex frequency, j * omega.
+            aAAll = [a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19 a20]; % Template for symbolic representation of numerator coef.
+            aBAll = [b0 b1 b2 b3 b4 b5 b6 b7 b8 b9 b10 b11 b12 b13 b14 b15 b16 b17 b18 b19 b20]; % Template for symbolic representation of denominator coef.
+            
+            aNumRLCn = theCat.NumRLCn( iCatId ); % Number of RLCs used in the nodal description.
+            theCat.SetSymAB( iCatId ); % Evaluate the numerator and denominator of the component admittance and store in symA and symB.
+            % flagSig is the signature of what coeffs are present in numerator and denominator.
+            % Index elements explicitly; Octave arrayfun does not iterate over sym vectors.
+            aCoeffA = coeffs( theCat.list(iCatId).symA,s,'All' );
+            aCoeffB = coeffs( theCat.list(iCatId).symB,s,'All' );
+            aFlagA = ~arrayfun( @(i) isequaln(aCoeffA(i),sym(0)), 1:numel(aCoeffA) );
+            aFlagB = ~arrayfun( @(i) isequaln(aCoeffB(i),sym(0)), 1:numel(aCoeffB) );
+
+            % Build a character signature of this flagA/flagB combination.
+            aFlagSig = sprintf( '%d',aFlagA );
+            if length(aFlagA) > aMaxNumTerms || length(aFlagB) > aMaxNumTerms
+                error('Too many terms in symbolic poly for component id = %d, %s.',iCatId,theCat.list(iCatId).name);
+            end % if length
+            aFlagSig = strcat( aFlagSig,'-');
+            theCat.list(iCatId).flagSig = strcat( aFlagSig,sprintf( '%d',aFlagB ) );
+            % An empty flagSig marks this Id as not done, so clear it if anything below fails.
+            try
+
+                % Set a default testEL vector. Values will then be tuned for sensitivity.
+                if isempty( theCat.list(iCatId).testEL ) % If something is already set, leave it alone.
+                    theCat.list(iCatId).testEL = linspace( 1,double(aNumRLCn),double(aNumRLCn) );
+                    % Make any capacitor values 0.01 times smaller, so they don't short anything out.
+                    for iV = 1:aNumRLCn
+                        aVarName = char( theCat.list(iCatId).symVn(iV) );
+                        if ( aVarName(1) == 'C' )
+                            theCat.list(iCatId).testEL(iV) = theCat.list(iCatId).testEL(iV) * 0.01;
+                        end % if aVarName
+                    end % for iV
+                    theCat.SetBestTestEL( iCatId ); % Tune the testEL values so all have significant effect on Y.
+                end % if isempty
+
+                % Build vectors with symbolic reps of all the coef actually being used for this component.
+                aCa = aAAll( aFlagA(end:-1:1) ); % Symbolic numerator coef, a0 a1 ...
+                aCb = aBAll( aFlagB(end:-1:1) ); % Symbolic denominator coef, b0 b1 ...
+                theCat.list(iCatId).symC = [ aCa(end:-1:1) aCb(end:-1:1) ]; % This is the order generated by CRFit.
+                % Normalize aC and aV, below, so lowest order s^i term (usually DC) numerator coef, aC(1) and aV(1), is 1.
+                aC = [ aCa(2:end) aCb ]/aCa(1); % This is the order generated by [aV] = coeffs([symA symB]).
+                aVtmp = [ coeffs( theCat.list(iCatId).symA,s ) coeffs( theCat.list(iCatId).symB,s ) ]; % Num and Den coeff in terms of RLC.
+                aV = aVtmp(2:end) / aVtmp(1); % We load the normalized coef because we already know that 1 == 1.
+                aVmC = aV - aC; % Set equal to zero and solve for RLCs.
+
+                theCat.SetSynthEqn( iCatId,aVmC );
+
+                % Set the zeros and poles.
+                theCat.Zeros( iCatId );
+                theCat.Poles( iCatId );
+            catch aErr
+                theCat.list(iCatId).flagSig = [];
+                rethrow( aErr );
+            end % try
+
+        end % FillOneId
+
+
         function theELAns = AltCalcXXX_1( ~ )
             % AltCalcXXX_1: Direct application of MATLAB solve
             % does not work for this Id. Instead, do the solution
@@ -2949,8 +2994,8 @@
                 aVmC = theVmC( aComboListInitial(iCombo,:) );
                 % See if there are any symV variables totally missing from
                 % aVmC -or- if there are any aVmC members with no symV variables...
-                if ~isempty( setdiff(aCatItem.symV,symvar(aVmC) ) ) || ...
-                   sum( has(aVmC,aCatItem.symV)-1 ) ~= 0
+                if ~all( CRSymHas( aCatItem.symV,symvar(aVmC) ) ) || ...
+                   ~all( CRSymHas( aVmC,aCatItem.symV ) )
                       aComboListInitial(iCombo,1) = 0; % Signal to remove this combo from the list.
                 end % if ~isempty
             end % for iCombo
@@ -2976,7 +3021,7 @@
                            warning('off','symbolic:solve:SolutionsDependOnConditions');                   
                            warning('off','symbolic:solve:FallbackToNumerical');
                            try
-                               aSolveEL = solve( theVmC( aComboList(iCombo,:) ), aCatItem.symV );
+                               aSolveEL = CRSolve( theVmC( aComboList(iCombo,:) ), aCatItem.symV );
                            catch
                                aSolveEL = []; % Solution is no good, keep on going and find others.
                            end % try
@@ -3015,7 +3060,7 @@
                         % for to see if they re-create the numerical transfer function.
                         aComp.SetSymEL(aTempSymEL);
                         if aNumRLC < aNumRLCn % There are fixed element values to be set in order to do a fit.
-                            aLogicalFixedIndices = ~has(aComp.symVn,aComp.symV);
+                            aLogicalFixedIndices = ~CRSymHas(aComp.symVn,aComp.symV);
                             aFixedEL = aComp.valEL( :,aLogicalFixedIndices );
                         else
                             aFixedEL = [];
@@ -3040,7 +3085,7 @@
 
             % Remove all empty rows and store aSymSto in theCat at theId.
             if iSto <= aMaxNumSto
-                theCat.list(theId).symEL = resize( aSymSto,iSto-1 );
+                theCat.list(theId).symEL = aSymSto( 1:iSto-1,: );
             end % if iSto
 
             if iSto > 2
