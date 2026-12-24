@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Generate the CRCat catalog with GNU Octave alone, one process per entry,
+# in parallel, with a per-entry time limit. Resumable: entries that already
+# have a JSON file in OUTDIR are skipped (delete a file to redo that entry).
+#
+# Usage (from the repository root):
+#   octave/tools/generate_catalog.sh FIRST LAST [JOBS] [TIMEOUT_S] [TARGET] [OUTDIR]
+# Example:
+#   octave/tools/generate_catalog.sh 1 623 8 3600
+set -u
+FIRST=${1:?first id}; LAST=${2:?last id}
+JOBS=${3:-4}; LIMIT=${4:-1800}; TARGET=${5:-base}
+OUTDIR=${6:-octave/catalog_build/$TARGET}
+ROOT=$(pwd)
+[ -d "$ROOT/@CRCat" ] || { echo "Run from the repository root." >&2; exit 1; }
+mkdir -p "$OUTDIR/logs"
+
+run_one() {
+    local id=$1 file
+    file=$(printf '%s/%04d.json' "$OUTDIR" "$id")
+    [ -f "$file" ] && return 0
+    timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
+        "addpath(fullfile('$ROOT','octave')); addpath(fullfile('$ROOT','octave','tools')); \
+         octave_startup('$ROOT'); generate_entries('$TARGET',$id,'$OUTDIR');" \
+        > "$(printf '%s/logs/%04d.log' "$OUTDIR" "$id")" 2>&1
+    local rc=$?
+    if [ ! -f "$file" ]; then
+        local status=crash
+        [ $rc -eq 124 ] || [ $rc -eq 137 ] && status=timeout
+        printf '{"format":"CRCat-Octave-Entry-1","target":"%s","id":%d,"status":"%s","seconds":%d,"exitCode":%d}\n' \
+            "$TARGET" "$id" "$status" "$LIMIT" "$rc" > "$(printf '%s/%04d.fail' "$OUTDIR" "$id")"
+    fi
+    echo "id $id rc $rc"
+}
+export -f run_one
+export OUTDIR LIMIT TARGET ROOT
+seq "$FIRST" "$LAST" | xargs -P "$JOBS" -I{} bash -c 'run_one {}'

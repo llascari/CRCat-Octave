@@ -2546,11 +2546,12 @@
             % Cat.list is empty, then fill each Id in IdList independently,
             % catching errors. Report is a struct array with fields id, name,
             % ok, seconds, and message. Equivalence (SameSet) is not done.
+            % If IdList is not passed, fill all Ids; if empty, only initialize.
 
             if isempty( theCat.list )
                 theCat.Init( theTargetStr );
             end % if isempty
-            if nargin < 3 || isempty( theIdList )
+            if nargin < 3
                 theIdList = 1:numel( theCat.list );
             end % if nargin
             theCat.CheckSymVn;
