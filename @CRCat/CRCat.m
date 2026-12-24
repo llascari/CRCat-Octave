@@ -2054,81 +2054,8 @@
                         aLegendNeeded = 0;
                     end % if aLegendNeeded
 
-                    fprintf('Solving transforms for %s, Id = %d:',theCat.list(iBaseId).name,iBaseId);
                     aCount = aCount + 1;
-                    aRmsErrorLimit = 1e-10; % Accept rms error of a fit less than this amount to be perfect fit.
-                    aBaseComp = CRComp( iBaseId,theCat ); % Create base component pre-loaded with test RLC values.
-                    aBaseY = aBaseComp.Eval(aFreq); % Will attempt to synthesize same response for iSameId component.
-
-                    % Transfer previous symSame equations for any unchanged sameId values.
-                    aNumNew = numel(iNewSameId);
-                    aNumOld = numel(theCat.list( iBaseId ).sameId);
-                    aNumMin = min(aNumNew,aNumOld);
-                    aNewSymSame = cell( 1,aNumNew ); % Allocate new and maybe larger cell memory.
-                    if aNumMin > 0
-                        for iIndex = 1:aNumMin
-                            if theCat.list( iBaseId ).sameId(iIndex) == iNewSameId(iIndex)
-                                aNewSymSame{ iIndex } = theCat.list( iBaseId ).symSame{ iIndex };
-                            end % if theCat.list
-                        end % for iIndex
-                    end % if aNumMin
-
-                    % Look for transform equations from iBaseId to iSameId.
-                    for iSame = 1:numel(iNewSameId)
-                        % if symSame already present for iSameId, no more
-                        % to do for this iSameId. If error of fitting Base
-                        % data to Same component is close to zero, solve for transform.
-                        iSameId = iNewSameId(iSame);
-                        fprintf(' %d',iSameId);
-                        if isempty( aNewSymSame{iSame} )
-                            % Set up the Same component for quick relationship test with Base component.
-                            aSameComp = CRComp( iSameId,theCat ); 
-                            % See if we can synthesize (using symEL equations)
-                            % iSameId based on the iBaseId data and
-                            % see if we get the exact same results..
-                            if ~isempty(aSameComp.symEL)
-                                aRmsError = aSameComp.Fit( aBaseY,aFreq );
-                                if isempty(aRmsError)
-                                    aRmsError = -0.1; % Signal that there was no fit even though we have synthesis equations.
-                                    % Need to set some dummy element values so
-                                    % test for trivial relationship fails.
-                                    aSameComp.SetEL( theCat.list(iSameId).testEL );
-                                end % if isempty
-                            else % iSameId could not be fitted due to no symEL synthesis...
-                                fprintf('x'); % ...equations, so no solve attempted.
-                                aNewSymSame{iSame} = theCat.ConstNil;
-                                aRmsError = 10000; % Large value, to signal no fit.
-                            end % ~isempty
-
-                            if aRmsError(1) < aRmsErrorLimit
-                                if ( any( abs(aSameComp.valEL)>1e10,'all' ) || any( abs(aSameComp.valEL)<1e-10,'all' ) )
-                                    aNewSymSame{iSame} = theCat.ConstTrivial; % If any short or open RLCs.
-                                    fprintf('t'); % The fit resulted in a trivial regen Id.
-                                else
-                                    aSolve = theCat.SameSymConv( iBaseId,iSameId ); % Solve for the transformation equations.
-                                    if ~isempty(aSolve)
-                                        aNewSymSame{iSame} = aSolve;
-                                        fprintf('*'); % Found a solution for transformation equations.
-                                    elseif aRmsError >= 0
-                                        aNewSymSame{iSame} = theCat.ConstEqnNotFound;
-                                        fprintf('-'); % Found no solution, but there should be one.
-                                    else % Lilely has fixed elements and no transform found.
-                                        fprintf('X'); % There is a very slim chance that a transform exists...
-                                        aNewSymSame{iSame} = theCat.ConstEqnNotFound; % ...and solve just could not find it.
-                                    end % if ~isempty(aSolve)
-                                end % if any
-                            else
-                                fprintf('X'); % iSameId did not fit iBaseId data perfectly, so we know there is no...
-                                aNewSymSame{iSame} = theCat.ConstNoXfrm; % ...transform, so no solve attempted.
-                            end % if ~isempty
-                        else
-                            fprintf('o'); % Previous data used.
-                        end % if isempty
-                    end % for iSame
-
-                    fprintf('\n');
-                    theCat.list( iBaseId ).sameId = iNewSameId;
-                    theCat.list( iBaseId ).symSame = aNewSymSame;
+                    theCat.SameSetOne( iBaseId,iNewSameId,aFreq );
 
                 end % if aCount
             end % for iBaseId
@@ -2569,6 +2496,35 @@
         end % ProbeFill
 
 
+        function theReport = ProbeSameSet( theCat,theIds )
+            % Report = Cat.ProbeSameSet( Ids ): Run the SameSet transform
+            % solve for each base Id in Ids, independently, and report.
+            % Candidates are all Ids with the same, non-empty, flagSig, so on a
+            % partially generated catalog only the generated Ids are used.
+            % Report is a struct array with fields id, name, ok, seconds, message.
+            aAllSigs = theCat.AllSigs';
+            aFreq = linspace(1,10,20); % Same as SameSet.
+            theReport = struct( 'id',{},'name',{},'ok',{},'seconds',{},'message',{} );
+            for iId = theIds(:)'
+                aTic = tic;
+                aMsg = '';
+                aOK = true;
+                try
+                    if isempty( aAllSigs{iId} )
+                        error( 'Id %d has no flagSig; generate it first.',iId );
+                    end
+                    iNewSameId = find( strcmp( aAllSigs,aAllSigs{ iId } ) );
+                    theCat.SameSetOne( iId,iNewSameId,aFreq );
+                catch aErr
+                    aOK = false;
+                    aMsg = aErr.message;
+                end
+                theReport(end+1) = struct( 'id',iId,'name',theCat.list(iId).name,'ok',aOK, ...
+                    'seconds',toc(aTic),'message',aMsg ); %#ok<AGROW>
+            end
+        end % ProbeSameSet
+
+
         function Save( theCat,theSaveStr )
             % SaveAsBase( Cat,SaveStr ): Saves Cat as a catalog in the @CRCat
             % dir according to SaveStr as 'base', 'custom', or 'default'.
@@ -2803,6 +2759,89 @@
         end % FinishCatFill
         
                 
+        function SameSetOne( theCat,iBaseId,iNewSameId,aFreq )
+            % Cat.SameSetOne( BaseId,SameIds,Freq ): Solve the transforms from
+            % BaseId to each of SameIds (Ids with the same flagSig) and store
+            % them in sameId and symSame of BaseId. Body of SameSet, split out
+            % so single Ids can be done independently (ProbeSameSet).
+            fprintf('Solving transforms for %s, Id = %d:',theCat.list(iBaseId).name,iBaseId);
+            aRmsErrorLimit = 1e-10; % Accept rms error of a fit less than this amount to be perfect fit.
+            aBaseComp = CRComp( iBaseId,theCat ); % Create base component pre-loaded with test RLC values.
+            aBaseY = aBaseComp.Eval(aFreq); % Will attempt to synthesize same response for iSameId component.
+
+            % Transfer previous symSame equations for any unchanged sameId values.
+            aNumNew = numel(iNewSameId);
+            aNumOld = numel(theCat.list( iBaseId ).sameId);
+            aNumMin = min(aNumNew,aNumOld);
+            aNewSymSame = cell( 1,aNumNew ); % Allocate new and maybe larger cell memory.
+            if aNumMin > 0
+                for iIndex = 1:aNumMin
+                    if theCat.list( iBaseId ).sameId(iIndex) == iNewSameId(iIndex)
+                        aNewSymSame{ iIndex } = theCat.list( iBaseId ).symSame{ iIndex };
+                    end % if theCat.list
+                end % for iIndex
+            end % if aNumMin
+
+            % Look for transform equations from iBaseId to iSameId.
+            for iSame = 1:numel(iNewSameId)
+                % if symSame already present for iSameId, no more
+                % to do for this iSameId. If error of fitting Base
+                % data to Same component is close to zero, solve for transform.
+                iSameId = iNewSameId(iSame);
+                fprintf(' %d',iSameId);
+                if isempty( aNewSymSame{iSame} )
+                    % Set up the Same component for quick relationship test with Base component.
+                    aSameComp = CRComp( iSameId,theCat ); 
+                    % See if we can synthesize (using symEL equations)
+                    % iSameId based on the iBaseId data and
+                    % see if we get the exact same results..
+                    if ~isempty(aSameComp.symEL)
+                        aRmsError = aSameComp.Fit( aBaseY,aFreq );
+                        if isempty(aRmsError)
+                            aRmsError = -0.1; % Signal that there was no fit even though we have synthesis equations.
+                            % Need to set some dummy element values so
+                            % test for trivial relationship fails.
+                            aSameComp.SetEL( theCat.list(iSameId).testEL );
+                        end % if isempty
+                    else % iSameId could not be fitted due to no symEL synthesis...
+                        fprintf('x'); % ...equations, so no solve attempted.
+                        aNewSymSame{iSame} = theCat.ConstNil;
+                        aRmsError = 10000; % Large value, to signal no fit.
+                    end % ~isempty
+
+                    if aRmsError(1) < aRmsErrorLimit
+                        if ( any( abs(aSameComp.valEL)>1e10,'all' ) || any( abs(aSameComp.valEL)<1e-10,'all' ) )
+                            aNewSymSame{iSame} = theCat.ConstTrivial; % If any short or open RLCs.
+                            fprintf('t'); % The fit resulted in a trivial regen Id.
+                        else
+                            aSolve = theCat.SameSymConv( iBaseId,iSameId ); % Solve for the transformation equations.
+                            if ~isempty(aSolve)
+                                aNewSymSame{iSame} = aSolve;
+                                fprintf('*'); % Found a solution for transformation equations.
+                            elseif aRmsError >= 0
+                                aNewSymSame{iSame} = theCat.ConstEqnNotFound;
+                                fprintf('-'); % Found no solution, but there should be one.
+                            else % Lilely has fixed elements and no transform found.
+                                fprintf('X'); % There is a very slim chance that a transform exists...
+                                aNewSymSame{iSame} = theCat.ConstEqnNotFound; % ...and solve just could not find it.
+                            end % if ~isempty(aSolve)
+                        end % if any
+                    elseif ~isempty( aSameComp.symEL ) % Keep ConstNil if no synthesis equations (as in the shipped catalog).
+                        fprintf('X'); % iSameId did not fit iBaseId data perfectly, so we know there is no...
+                        aNewSymSame{iSame} = theCat.ConstNoXfrm; % ...transform, so no solve attempted.
+                    end % if ~isempty
+                else
+                    fprintf('o'); % Previous data used.
+                end % if isempty
+            end % for iSame
+
+            fprintf('\n');
+            theCat.list( iBaseId ).sameId = iNewSameId;
+            theCat.list( iBaseId ).symSame = aNewSymSame;
+
+        end % SameSetOne
+
+
         function FillOneId( theCat,iCatId )
             % FillOneId( Cat,Id ): Admittance, flag signature, test EL values,
             % synthesis equations, zeros and poles for one Id.

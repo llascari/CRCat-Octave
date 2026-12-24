@@ -51,15 +51,21 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   MATLAB. `CRFitTest`: 22/23 (only test 7 fails; it also fails in MATLAB R2025a).
   `CRFitAuto` hairpin S21 (previously stalled at RMS 7.7e-3) is being rechecked.
 - After the `SolveMP` fix, the 19 entries that disagreed with MATLAB were
-  regenerated; 18 now match MATLAB exactly (solution-row counts and flagSig),
-  including 32, 37, and 88 which previously had extra rows. Id 128 (XV-3) is
-  still regenerating. Entries in flight when `CRFit` changed (about 134–145)
-  should be compared again after the run.
-- `SameSymConv` is ported (uses `CRSolve`). For 10 equivalent pairs the
-  transform counts match MATLAB's `symSame` and every transform reproduces the
-  base admittance. `SameSet` itself (all pairs) has not been run yet; it needs
-  the full base catalog first, and should get a resumable per-base-id tool like
-  the entry generator.
+  regenerated and all now match. All 131 entries compared so far match the
+  MATLAB reference (flagSig and solution-row counts). Entries in flight when
+  `CRFit` changed (about 134–145) are covered by comparing again after the run.
+- **SameSet works under Octave.** `SameSymConv` is ported (uses `CRSolve`).
+  `SameSet`'s per-Id body is now `SameSetOne`; the public `ProbeSameSet` and
+  `octave/tools/sameset_catalog.sh` run it per base Id, in parallel and
+  resumable. On the partial catalog, base Ids 12, 15, and 30 give exactly the
+  MATLAB catalog's transform codes and solution counts.
+  - Source fix: when the target Id had no synthesis equations, `SameSet` set
+    `Nil` and then fell through to the no-fit branch, overwriting it with
+    `NoXfrm`. The shipped MATLAB catalog has `Nil`, as the code comment
+    intends; `Nil` is now kept.
+  - SameSet must run on the full base catalog, since each base Id is compared
+    with every Id sharing its flagSig. `assemble_catalog` rejects stale SameSet
+    results (flagSig group changed).
 
 ## Generating the catalog (Octave only)
 
@@ -79,6 +85,13 @@ octave/tools/generate_catalog.sh 1 623 12 3600 base   # -> octave/catalog_build/
 
 ```sh
 octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octave_startup(pwd); assemble_catalog('base','octave/catalog_build/base','octave/Catalogs/ABaseCatalog.json');"
+```
+
+SameSet (after all entries are generated and assembled to JSON):
+
+```sh
+octave/tools/sameset_catalog.sh octave/Catalogs/ABaseCatalog.json 1 623 12 7200   # -> octave/catalog_build/sameset_ABaseCatalog/NNNN.json
+octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octave_startup(pwd); assemble_catalog('base','octave/catalog_build/base','octave/Catalogs/ABaseCatalog.json','octave/catalog_build/sameset_ABaseCatalog');"
 ```
 
 ## Confirmed Octave/Symbolic differences (and fixes)
@@ -129,15 +142,17 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 
 ## Continue here
 
-1. Compare all entries with the MATLAB reference after the run
-   (`python3 /tmp/compare.py [dir]`; `/tmp/matref/base_ref.json` was dumped once
-   from the shipped MAT catalog). Regenerate mismatches from about id 134 on
-   (generated while `CRFit` changed). Check 128 (XV-3).
-2. Let the full generation run finish. Fix remaining timeouts: solver strategy,
-   `AltCalc*` (`'MaxDegree'` unsupported).
-3. Write a resumable per-base-id `SameSet` tool and run it, then generate the custom
-   catalog, assemble base/custom/default JSON, and commit them.
-4. Octave-native test fixtures; README.
+1. Let the full generation run finish (`octave/catalog_build/base`). Then compare
+   all entries with the MATLAB reference (`python3 /tmp/compare.py [dir]`;
+   `/tmp/matref/base_ref.json` was dumped once from the shipped MAT catalog) and
+   regenerate mismatches.
+2. Fix remaining timeouts, if any: solver strategy, `AltCalc*` (`'MaxDegree'`
+   unsupported).
+3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
+   with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
+4. Same for the custom catalog; then the default catalog and the constructor's
+   `'default'` path.
+5. Octave-native test fixtures (replace `CRCatTestData/*.mat`); README.
 
 ## Possible future path: a native Python port
 
@@ -176,3 +191,6 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
 - Octave `CRFit` solves normal equations in mpmath (`SolveMP`): IV-9 now
   synthesizes; `CRFitTest` 22/23. Documented a possible future Python port.
 - Regenerated the 19 MATLAB mismatches: 18 now match. Ported `SameSymConv`.
+- All 19 MATLAB mismatches fixed. `SameSet` split into `SameSetOne`; added
+  `ProbeSameSet`, `sameset_catalog.sh`, and SameSet overlay in
+  `assemble_catalog`. Kept `Nil` for targets without synthesis (source fix).

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Solve the SameSet (equivalence/degeneracy) transforms of a CRCat JSON
+# catalog with GNU Octave alone, one process per base Id, in parallel, with a
+# per-Id time limit. Resumable: Ids that already have a JSON file in OUTDIR
+# are skipped (delete a file to redo that Id).
+#
+# Usage (from the repository root):
+#   octave/tools/sameset_catalog.sh CATFILE FIRST LAST [JOBS] [TIMEOUT_S] [OUTDIR]
+# Example:
+#   octave/tools/sameset_catalog.sh octave/Catalogs/ABaseCatalog.json 1 623 12 7200
+set -u
+CATFILE=${1:?catalog json}; FIRST=${2:?first id}; LAST=${3:?last id}
+JOBS=${4:-4}; LIMIT=${5:-3600}
+OUTDIR=${6:-octave/catalog_build/sameset_$(basename "$CATFILE" .json)}
+ROOT=$(pwd)
+[ -d "$ROOT/@CRCat" ] || { echo "Run from the repository root." >&2; exit 1; }
+CATFILE=$(realpath "$CATFILE")
+mkdir -p "$OUTDIR/logs"
+
+run_one() {
+    local id=$1 file
+    file=$(printf '%s/%04d.json' "$OUTDIR" "$id")
+    [ -f "$file" ] && return 0
+    timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
+        "addpath(fullfile('$ROOT','octave')); addpath(fullfile('$ROOT','octave','tools')); \
+         octave_startup('$ROOT'); sameset_entries('$CATFILE',$id,'$OUTDIR');" \
+        > "$(printf '%s/logs/%04d.log' "$OUTDIR" "$id")" 2>&1
+    local rc=$?
+    if [ ! -f "$file" ]; then
+        local status=crash
+        [ $rc -eq 124 ] || [ $rc -eq 137 ] && status=timeout
+        printf '{"format":"CRCat-Octave-SameSet-1","id":%d,"status":"%s","seconds":%d,"exitCode":%d}\n' \
+            "$id" "$status" "$LIMIT" "$rc" > "$(printf '%s/%04d.fail' "$OUTDIR" "$id")"
+    fi
+    echo "id $id rc $rc"
+}
+export -f run_one
+export OUTDIR LIMIT CATFILE ROOT
+seq "$FIRST" "$LAST" | xargs -P "$JOBS" -I{} bash -c 'run_one {}'
