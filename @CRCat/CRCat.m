@@ -1942,7 +1942,7 @@
             % DO NOT use simplify on aC1-aC2s, it can make the equation unsolvable or yield spurious solutions by MATLAB's solve function.
             % See, for example, solutions to or from id=330, 'XXIX-4'. jcr07Jan2025.
             try
-                aSolve = solve( aC1 - aC2s, aV ); % DO NOT use simplify on aC1-aC2s, it can make the equation unsolvable or yield spurious solutions by solve.
+                aSolve = CRSolve( aC1 - aC2s, aV ); % DO NOT use simplify on aC1-aC2s, it can make the equation unsolvable or yield spurious solutions by solve.
             catch
                 aSolve = []; % No solution, keep going.
             end % try
@@ -1955,17 +1955,11 @@
                 return
             end % if isempty
             
-            if isstruct(aSolve) % simplify added jcr13Apr2017
-                for index = length(aV):-1:1 % Transfer structure to a sym array and return.
-                    theSymConv(:,index) = simplify( aSolve.( char( aV(index) ) ) ); % If multiple solutions, put each one on a different row.
-                end % for iV
-            elseif ~isempty( aSolve ) % Must already be an array.
-                theSymConv = simplify( aSolve );
-            end % if isstruct
+            theSymConv = simplify( aSolve ); % One solution per row (CRSolve). simplify added jcr13Apr2017
             
             % if any of the solutions do not have a symbolic variable in them, then that is
             % not a desired solution. See solution for XI-26 -> XII-26 for example.
-            aIsNoVar = cellfun( @isempty, arrayfun( @symvar,theSymConv,'UniformOutput',false ) );
+            aIsNoVar = arrayfun( @(i) isempty( symvar( theSymConv(i) ) ),1:numel(theSymConv) );
             if any( aIsNoVar(:) )
                 theSymConv = []; % No variables in solution...so no solution.
                 return
