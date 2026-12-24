@@ -525,7 +525,7 @@
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
             if exist('OCTAVE_VERSION','builtin') ~= 0
                 aRepoRoot = fileparts(fileparts(aFullPath));
-                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ADefaultCatalog.mat');
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ADefaultCatalog.json');
             else
                 theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ADefaultCatalog.mat');
             end
@@ -543,7 +543,7 @@
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
             if exist('OCTAVE_VERSION','builtin') ~= 0
                 aRepoRoot = fileparts(fileparts(aFullPath));
-                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ABaseCatalog.mat');
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ABaseCatalog.json');
             else
                 theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ABaseCatalog.mat');
             end
@@ -561,7 +561,7 @@
             aFullPath = aStack(1).file; % Full path and file name of the file that contains this function.
             if exist('OCTAVE_VERSION','builtin') ~= 0
                 aRepoRoot = fileparts(fileparts(aFullPath));
-                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ACustomCatalog.mat');
+                theFullPath = fullfile(aRepoRoot,'octave','Catalogs','ACustomCatalog.json');
             else
                 theFullPath = fullfile(fileparts(aFullPath),'Catalogs','ACustomCatalog.mat');
             end
@@ -2470,10 +2470,12 @@
         
         
         function theCat = FromCatalogFile( theCat,theCatalogName )
-            % Load a MAT catalog under MATLAB or a JSON catalog under Octave.
+            % Load a MAT catalog under MATLAB or a JSON catalog under Octave
+            % (a plain-data MAT file is accepted if there is no JSON file).
 
             if exist('OCTAVE_VERSION','builtin') ~= 0
-                aJsonName = strrep(theCatalogName,'.mat','.json');
+                [aDir,aBase] = fileparts(theCatalogName);
+                aJsonName = fullfile(aDir,[aBase '.json']);
                 if exist(aJsonName,'file') == 2
                     aRepoRoot = fileparts(fileparts(mfilename('fullpath')));
                     addpath(fullfile(aRepoRoot,'octave'));
@@ -2585,16 +2587,23 @@
             if exist('OCTAVE_VERSION','builtin') ~= 0
                 aRepoRoot = fileparts(fileparts(mfilename('fullpath')));
                 addpath(fullfile(aRepoRoot,'octave'));
-                aCatalogData = export_catalog_plain(theCat);
                 if strcmp(theSaveStr,'base')
-                    save( theCat.BaseCatName,'aCatalogData','-v7' );
+                    aFileName = theCat.BaseCatName;
                 elseif strcmp(theSaveStr,'custom')
-                    save( theCat.CustomCatName,'aCatalogData','-v7' );
+                    aFileName = theCat.CustomCatName;
                 elseif strcmp(theSaveStr,'default')
-                    save( theCat.DefaultCatName,'aCatalogData','-v7' );
+                    aFileName = theCat.DefaultCatName;
                 else
                     error( 'Unrecognized option, ''%s''.',theSaveStr );
                 end % ~strcmp
+                aDir = fileparts( aFileName );
+                if ~exist( aDir,'dir' )
+                    mkdir( aDir );
+                end % if ~exist
+                aFid = fopen( [aFileName '.tmp'],'w' ); % Portable JSON catalog.
+                fprintf( aFid,'%s\n',jsonencode( export_catalog_plain(theCat) ) );
+                fclose( aFid );
+                movefile( [aFileName '.tmp'],aFileName );
             else
                 if strcmp(theSaveStr,'base')
                     save( theCat.BaseCatName,'theCat' );
