@@ -224,8 +224,26 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    Entries 427, 428, and 351 are correct with one row: MATLAB's extra rows
    give identical element values (duplicates kept by MATLAB's absolute
    tolerance), so the row-count comparison must allow this.
-   Determine whether candidate generation or verification drops the rows.
-   Keep timeouts separate from successful entries with no synthesis solutions.
+   **Second cause found (2026-12-25):** `SetSynthEqn` fitted to a double
+   `Y`; its rounding, amplified by the badly conditioned normal equations,
+   limits fitted element values to about 1e-8 (MATLAB's `CRFit` does the
+   same for entry 576), so valid solutions failed the 1e-10 check. Under
+   Octave the fit now uses `CRComp.Eval(Freq,true)` (vpa `Y`) and
+   `SolveMP` reads it at full precision; entry 576 then gives MATLAB's row.
+   The shipped catalog's `testEL` values are historical (`SetSynthEqn`
+   keeps an existing `testEL`), so Octave's `FindSensEL` result, which
+   follows the code, differs for most entries; only the synthesis test
+   point depends on it.
+   Still open: 527, 562, 579, 582, 588, 616, 376 give fewer rows. For 562
+   the cascade's `_elim` finds both solutions (about 130 s) but returns
+   300k-character radical expressions (MATLAB's are about 1k); the transfer
+   to Octave exceeds the 4 GiB per-process limit and the error is swallowed
+   by `SetSynthEqn`'s `try`. Both radicands share one square-free part, so
+   reducing each value to `P + Q*sqrt(S)` works in principle, but doing it
+   at the end takes over 20 min and inside `_elim` it stalls. 401, 473, 547
+   give rows where MATLAB has none (they pass the fit check). 369, 574,
+   581, 589, 595 came from the 1 h retry without the vpa fix and are being
+   rerun. Timeouts at 1 h: 126, 333, 342, 358, 365, 439 (rerun at 3 h).
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
 4. Same for the custom catalog; then the default catalog and the constructor's
@@ -266,14 +284,18 @@ instead: one entry at a time, the per-process limit, and a 5 s watchdog
 `CRCAT_MIN_AVAIL_MB` (default 16384) or memory pressure rises, before the
 OS acts. A tripped entry gets a `guard` failure marker.
 
-Fleet run started 2026-12-25 08:00 at `aff9307`: user units `crcat-g0`…`g5`
-on rfdude53, `g0`…`g4` on rfdude54 and rfdude56, and `g0`…`g2` on rfdude55,
-each `run_guarded.sh 900` over a round-robin share of the 281 missing IDs
-(10 GiB unit cap, one CPU, guard floor 16 GiB; 20 GiB on rfdude55). Collect
-untracked `octave/catalog_build/base/*.json` from each worktree, compare
-with the reference, and import matches. Row counts below the reference are
-acceptable only when MATLAB's extra rows evaluate to identical element
-values (as for 351, 427, 428).
+Fleet runs use user units `crcat-g0`…`g5` on rfdude53, `g0`…`g4` on
+rfdude54 and rfdude56, and `g0`…`g2` on rfdude55 (10 GiB unit cap, one CPU,
+guard floor 16 GiB; 20 GiB on rfdude55), each running `run_guarded.sh` over
+a share of IDs balanced by earlier runtimes. The runs at `aff9307` (900 s,
+then 3600 s for timeouts) had no OOM events or guard trips. The run started
+2026-12-25 12:30 at `573cba5` first reruns the open IDs above into `base/`,
+then regenerates every tracked entry into `octave/catalog_build/regen/` to
+confirm the vpa fit change leaves verified entries unchanged. Collect
+untracked JSON files from each worktree, compare with the reference, and
+import matches. Row counts below the reference are acceptable only when
+MATLAB's extra rows evaluate to identical element values (as for 351, 427,
+428) or cannot be evaluated at its test point.
 
 To rerun the entry 331 regression from the repository root:
 
@@ -329,3 +351,6 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
 - Relative dedup tolerance in `SetSynthEqn`. SymPy cannot solve about 30
   5-element systems; added optional Giac fallback to `CRSolve` (solves 156 with
   MATLAB's 2 solutions). Generation restarted with Giac.
+- 2026-12-25: `CRSymNum` exact numeric `subs`; guarded fleet generation
+  (`run_guarded.sh`); vpa `Y` for the synthesis fit check. 601 of 623 base
+  entries verified and committed.
