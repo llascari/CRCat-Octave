@@ -10,6 +10,8 @@
 #   octave/tools/sameset_catalog.sh octave/Catalogs/ABaseCatalog.json 1 623 12 7200
 # CRCAT_MEM_LIMIT_MB (default 4096; 0 disables) caps the virtual memory of each
 # Octave process and its SymPy child, as in generate_catalog.sh.
+# CRCAT_IDS_FILE, if set, lists the Ids to run (one per line, in that order)
+# instead of FIRST..LAST, e.g. to balance large flagSig groups across hosts.
 set -u
 CATFILE=${1:?catalog json}; FIRST=${2:?first id}; LAST=${3:?last id}
 JOBS=${4:-4}; LIMIT=${5:-3600}
@@ -54,4 +56,8 @@ export OUTDIR LIMIT CATFILE ROOT
 octave-cli --no-init-file --no-history --quiet --eval \
     "addpath(fullfile('$ROOT','octave')); octave_startup('$ROOT'); load_catalog_json('$CATFILE');" \
     > "$OUTDIR/logs/cache.log" 2>&1
-seq "$FIRST" "$LAST" | xargs -P "$JOBS" -I{} bash -c 'run_one {}'
+if [ -n "${CRCAT_IDS_FILE:-}" ]; then
+    grep -E '^[0-9]+$' "$CRCAT_IDS_FILE"
+else
+    seq "$FIRST" "$LAST"
+fi | xargs -P "$JOBS" -I{} bash -c 'run_one {}'
