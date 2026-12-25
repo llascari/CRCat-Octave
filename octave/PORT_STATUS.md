@@ -31,9 +31,8 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   `octave/tools/generate_catalog.sh` generate entries from the network
   definitions in the source. Each accepted synthesis solution is checked
   numerically by re-fitting (RMS < 1e-10), as in the MATLAB code.
-  Entries 1–125 all ran. 98 have synthesis equations. 27 found none; these
-  still have to be compared with the MATLAB reference. 4-element entries
-  take minutes to tens of minutes in SymPy `solve`.
+  In the initial run, entries 1–125 all ran: 98 had synthesis equations
+  and 27 found none. Later comparison results are below.
 - **Portable catalog format**: JSON is the single format under Octave
   (`octave/Catalogs/A{Base,Custom,Default}Catalog.json`, written by `Save`,
   read by `FromCatalogFile`). Loading rebuilds the syms with one batched SymPy
@@ -63,7 +62,7 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
     the mask inherited from Octave, so it is unblocked first. Fallback
     candidates can be spurious; `SetSynthEqn` keeps only those that re-fit
     with RMS < 1e-10.
-- **Solver gap and Giac fallback.** On the first ~311 entries, 279 matched
+- **Solver gap and Giac fallback (before resultant elimination).** On the first ~311 entries, 279 matched
   MATLAB and 32 differed. About 30 of the differences (ids 156–292, families
   XXI–XXVII) had 0 synthesis rows where MATLAB finds 1–2: no SymPy method
   solves the system even with 600 s (e.g. 156 XXI-1, which MATLAB solves in
@@ -76,6 +75,16 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   venv, which ships a standalone binary at
   `<venv>/lib/python3.X/site-packages/sage_wheels/bin/giac`. Distribution
   packages (`giac`, `xcas`) should also work but are untested.
+- **Resultant elimination (`366e80c`).** The Octave solver now also tries
+  polynomial elimination with closed-form roots; `CRSimplify` bounds symbolic
+  simplification, and `AltCalcXXIX_5` now uses `CRSolve` under Octave.
+  On 2026-12-25, entry 156 regenerated without Giac in 90.6 s and produced
+  two synthesis rows, matching the optional MATLAB reference. All 289
+  available base checkpoints match that reference by flag signature and
+  synthesis row count; this is not a full numerical comparison. Entry 331
+  (XXIX-5) still timed out in a 240 s Octave-only probe. There is no validated
+  synthesis result for 331 yet. The bounded scopes peaked at 476 MiB for
+  156 and 1.9 GiB for 331, below the 6 GiB ceiling.
 - **Duplicate rows fixed.** `SetSynthEqn` deduplicated with an absolute
   RMS < 1e-10 on element values that are only accurate to about 1e-9, so
   equal solutions were kept twice (ids 141, 143, 154, 160; a fresh MATLAB run
@@ -83,9 +92,7 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   relative tolerance of 1e-7. Entries generated before commit 951c4df must be
   rechecked (compare: Octave rows > MATLAB rows) and regenerated.
 - After the `SolveMP` fix, the 19 entries that disagreed with MATLAB were
-  regenerated and all now match. All 131 entries compared so far match the
-  MATLAB reference (flagSig and solution-row counts). Entries in flight when
-  `CRFit` changed (about 134–145) are covered by comparing again after the run.
+  regenerated and all matched. The subsequent comparison is noted above.
 - **SameSet works under Octave.** `SameSymConv` is ported (uses `CRSolve`).
   `SameSet`'s per-Id body is now `SameSetOne`; the public `ProbeSameSet` and
   `octave/tools/sameset_catalog.sh` run it per base Id, in parallel and
@@ -143,8 +150,8 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | sym objects are slow to rebuild from strings | batch with one SymPy call; native `save -binary` of syms is fast | Used in loader cache |
 | `solve(poly, s)` for degree 3/4: huge closed forms, hours in `simplify` | `CRRoots`: factor; `root(...)` placeholders above degree 2 | Fixed (`Zeros`/`Poles`) |
 | `solve` on some 5-element systems never finishes | `CRSolve` cascade with SIGALRM limits (unblock SIGALRM first) | Fixed |
-| SymPy cannot solve some 5-element synthesis systems at all | optional Giac fallback in `CRSolve` (`CRCAT_GIAC`), build time only | Fixed, regeneration in progress |
-| `solve(...,'MaxDegree',4)` unsupported | SymPy-specific path | Open (`AltCalcXXIX_5`) |
+| SymPy's general solvers miss some 5-element synthesis systems | resultant elimination and optional Giac fallback in `CRSolve` (`CRCAT_GIAC`) | Entry 156 verified without Giac; remaining entries unverified |
+| `solve(...,'MaxDegree',4)` unsupported | Octave `CRSolve` path in `AltCalcXXIX_5` | Ported; entry 331 still times out |
 | `vpa`/`digits` precision not available to Octave CRFit (double normal equations too ill-conditioned) | build and solve normal equations in mpmath via `pycall_sympy__` | Fixed (`CRFit` `SolveMP`, `CREval` `EvalMP`) |
 
 ## Plan (milestones, in order)
@@ -177,17 +184,25 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 
 ## Continue here
 
-1. Let the full generation run finish. It was restarted with the Giac fallback:
-   `CRCAT_GIAC=<giac> CRCAT_GIAC_TIMEOUT=900 CRCAT_SOLVE_TIMEOUT=30
-   octave/tools/generate_catalog.sh 1 623 8 10800 base` (log `/tmp/genrun3.log`).
-   Then compare all entries with the MATLAB reference (`python3 /tmp/compare.py [dir]`;
-   `/tmp/matref/base_ref.json` was dumped once from the shipped MAT catalog).
-   Delete and regenerate (with `CRCAT_GIAC`) entries with fewer rows than MATLAB
-   (0-row entries from before 300c441) and with more rows (duplicates from
-   before 951c4df). A fresh MATLAB run is a better reference than the shipped
-   catalog where they disagree.
-2. Fix remaining timeouts, if any: solver strategy, `AltCalc*` (`'MaxDegree'`
-   unsupported).
+1. Resume base generation in small batches. The eight-worker run did not
+   survive the VS Code shutdown; the cause of the process group's memory
+   growth was not isolated. Do not restart it at that concurrency. On a
+   Linux host with a systemd user manager, this is the bounded configuration
+   used for the entry 156 check (use a fresh output directory to rerun):
+
+   ```sh
+   systemd-run --user --scope --quiet -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=100% -- \
+     env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 CRCAT_SOLVE_TIMEOUT=30 CRCAT_GIAC= \
+     octave/tools/generate_catalog.sh 156 156 1 360 base octave/catalog_build/check-156
+   ```
+
+   Run missing IDs into the base directory in bounded batches. Compare with
+   MATLAB only when the optional reference is available. The previous
+   comparison used local, untracked `/tmp/compare.py` and
+   `/tmp/matref/base_ref.json`; neither is needed to generate the catalog.
+2. Profile entry 331 by stage before increasing its time budget: isolate
+   elimination from candidate simplification and numeric verification. Keep
+   timeouts separate from successful entries with no synthesis solutions.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
 4. Same for the custom catalog; then the default catalog and the constructor's
