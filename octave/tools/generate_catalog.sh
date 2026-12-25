@@ -19,11 +19,18 @@ run_one() {
     local id=$1 file
     file=$(printf '%s/%04d.json' "$OUTDIR" "$id")
     [ -f "$file" ] && return 0
-    timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
+    # Tag the job so its SymPy child, which survives Octave being killed on
+    # timeout, can be found and stopped afterwards.
+    local tag="CRCAT_JOB_TAG=$$-$id-$RANDOM"
+    env "$tag" timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
         "addpath(fullfile('$ROOT','octave')); addpath(fullfile('$ROOT','octave','tools')); \
          octave_startup('$ROOT'); generate_entries('$TARGET',$id,'$OUTDIR');" \
         > "$(printf '%s/logs/%04d.log' "$OUTDIR" "$id")" 2>&1
     local rc=$?
+    local pid
+    for pid in $(grep -lz "^$tag\$" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3); do
+        kill -9 "$pid" 2>/dev/null
+    done
     if [ ! -f "$file" ]; then
         local status=crash
         [ $rc -eq 124 ] || [ $rc -eq 137 ] && status=timeout
