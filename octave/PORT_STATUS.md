@@ -228,9 +228,15 @@ The 2026-12-25 workers use separate detached worktrees pinned to `1c66052`
 for IDs unaffected by the XXIX-5 change. Assigned ranges are 338–345 then
 354–383, 346–353 then 384–413, and 414–443. Each worker runs at most two
 catalog processes with an 8 GiB group memory cap, no swap, and 600 s per
-entry. Follow-up units are bounded to three hours. Use the
+entry. Two groups (338–345 and 414–443) hit their own memory limits.
+The recovery units `crcat-isolated-338-383.service` (after 354–383) and
+`crcat-isolated-414-443.service` run one entry at a time, each in a
+separate systemd scope with a 6 GiB memory cap, no swap, one CPU, and a
+360 s time limit. A failed scope does not stop the remaining entries.
+Follow-up and recovery units are bounded to three hours. Use the
 `crcat-catalog-FIRST-LAST.service` user journal on the worker to check
-completion; outputs remain in its `octave/catalog_build/base/`. Do not
+completion (or the isolated unit's journal after recovery); outputs
+remain in its `octave/catalog_build/base/`. Do not
 switch revisions in a running worktree. Compare outputs before importing;
 leave mismatches and failure markers out of the assembled inputs.
 
