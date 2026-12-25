@@ -11,6 +11,10 @@ function theRows = CRSolve( theEqns,theVars )
     % seconds (default 60); the next method is tried only on a timeout or
     % error. Later methods can return spurious or partial solution sets, so
     % callers must check solutions (SetSynthEqn checks them numerically).
+    % If all of these fail and the environment variable CRCAT_GIAC names a
+    % Giac executable (open source, GPL), Giac's solve is tried last,
+    % limited to CRCAT_GIAC_TIMEOUT seconds (default 1800). This is only
+    % useful when generating catalogs; normal use does not need Giac.
     % CRCat and associated software is licensed under the MIT open software
     % license. See the file LICENSE.TXT in the main directory.
 
@@ -71,6 +75,27 @@ function theRows = SolveCascade( theEqns,theVars )
     aCode = { ...
         'import signal'
         'eqs, vs, limit = list(_ins[0]), list(_ins[1]), int(_ins[2])'
+        'giac, glimit = str(_ins[3]), int(_ins[4])'
+        'def _giac(eqs, vs, exe, tlim):'
+        '    import subprocess, tempfile, os, re'
+        '    syms = sorted(set().union(*[e.free_symbols for e in eqs]) | set(vs), key=str)'
+        '    fwd = {s: sp.Symbol("v%d" % i) for i, s in enumerate(syms)}'
+        '    back = {str(v): s for s, v in fwd.items()}'
+        '    g = lambda e: str(e.xreplace(fwd)).replace("**", "^")'
+        '    with tempfile.TemporaryDirectory() as d:'
+        '        out = os.path.join(d, "out.txt")'
+        '        cmd = "S:=solve([%s],[%s]);\nfprint(fopen(\"%s\"),Unquoted,string(S));\n" % (",".join(g(e) for e in eqs), ",".join(g(v) for v in vs), out)'
+        '        try:'
+        '            subprocess.run([exe], input=cmd, text=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=tlim)'
+        '            txt = open(out).read().strip()'
+        '        except Exception:'
+        '            return None'
+        '    txt = re.sub(r"^list", "", txt).replace("^", "**")'
+        '    try:'
+        '        sols = sp.sympify(txt, locals=back)'
+        '    except Exception:'
+        '        return None'
+        '    return [dict(zip(vs, r)) for r in sols if hasattr(r, "__len__") and len(r) == len(vs)]'
         'class _Timeout(BaseException): pass'
         'def _alarm(*a): raise _Timeout()'
         'def _default(): return sp.solve(eqs, vs, dict=True)'
@@ -94,6 +119,8 @@ function theRows = SolveCascade( theEqns,theVars )
         '            signal.alarm(0)'
         'finally:'
         '    signal.signal(signal.SIGALRM, old)'
+        'if res is None and giac:'
+        '    res = _giac(eqs, vs, giac, glimit)'
         'vset = set(vs)'
         'rows = []'
         'for d in (res or []):'
@@ -102,7 +129,13 @@ function theRows = SolveCascade( theEqns,theVars )
         '        if row not in rows: rows.append(row)'
         'return sp.Matrix(rows) if rows else sp.Matrix(0, 0, []),'
         };
-    theRows = pycall_sympy__( aCode,theEqns(:),theVars(:),sprintf('%d',round(aLimit)) );
+    aGiac = getenv( 'CRCAT_GIAC' );
+    aGiacLimit = str2double( getenv('CRCAT_GIAC_TIMEOUT') );
+    if isnan( aGiacLimit ) || aGiacLimit <= 0
+        aGiacLimit = 1800;
+    end % if isnan
+    theRows = pycall_sympy__( aCode,theEqns(:),theVars(:),sprintf('%d',round(aLimit)), ...
+                              aGiac,sprintf('%d',round(aGiacLimit)) );
     if isempty( theRows )
         theRows = [];
     end % if isempty
