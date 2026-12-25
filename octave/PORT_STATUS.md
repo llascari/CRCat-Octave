@@ -79,12 +79,19 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   polynomial elimination with closed-form roots; `CRSimplify` bounds symbolic
   simplification, and `AltCalcXXIX_5` now uses `CRSolve` under Octave.
   On 2026-12-25, entry 156 regenerated without Giac in 90.6 s and produced
-  two synthesis rows, matching the optional MATLAB reference. All 289
+  two synthesis rows, matching the optional MATLAB reference. All 291
   available base checkpoints match that reference by flag signature and
-  synthesis row count; this is not a full numerical comparison. Entry 331
+  synthesis row count; this is not a full numerical comparison. Regenerated
+  entries 141 and 143 each have one synthesis row, as expected after the
+  dedup fix. Entry 331
   (XXIX-5) still timed out in a 240 s Octave-only probe. There is no validated
   synthesis result for 331 yet. The bounded scopes peaked at 476 MiB for
   156 and 1.9 GiB for 331, below the 6 GiB ceiling.
+- **Entry 331 bottleneck.** A second bounded probe sampled the live Python
+  stack every 20 s. Once the solver produced the large radical matrix, the
+  Octave Symbolic bridge spent repeated samples pretty-printing it (both
+  ASCII and Unicode) for transport, even though nothing was displayed.
+  Increasing the solve timeout alone does not address this.
 - **Duplicate rows fixed.** `SetSynthEqn` deduplicated with an absolute
   RMS < 1e-10 on element values that are only accurate to about 1e-9, so
   equal solutions were kept twice (ids 141, 143, 154, 160; a fresh MATLAB run
@@ -200,9 +207,15 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    MATLAB only when the optional reference is available. The previous
    comparison used local, untracked `/tmp/compare.py` and
    `/tmp/matref/base_ref.json`; neither is needed to generate the catalog.
-2. Profile entry 331 by stage before increasing its time budget: isolate
-   elimination from candidate simplification and numeric verification. Keep
-   timeouts separate from successful entries with no synthesis solutions.
+2. For entry 331, try reducing the equations before expanding radicals.
+   Besides the existing substitutions for `La` and `Ra`, the coefficient
+   `b1/a0` gives `Rc = (b0/a0)*(Lb-La)/(b1/a0-La)`. Express `Cc` from `a2/a0`,
+   then substitute into the `b2/a0` equation. The nonzero numerator factor
+   is cubic in `Lb`; an exact symbolic probe recovered all five elements for
+   three nondegenerate element sets. This is not yet integrated. Check
+   singular back-substitution (e.g. `La == Lb`), branch selection, and the
+   complete transfer-function fit before replacing the current method.
+   Keep timeouts separate from successful entries with no synthesis solutions.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
 4. Same for the custom catalog; then the default catalog and the constructor's
