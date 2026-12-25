@@ -224,12 +224,12 @@
             end % for iCase
 
             % rmse = root mean squared error, MATLAB 2022b and higher.
-            theRSSError = rmse( theY',theComp(1).Eval( theFreq )' ); 
+            theRSSError = rmse( double(theY)',theComp(1).Eval( theFreq )' );
         
         end % CRComp.Fit
 
         
-        function [ theY ] = Eval( theComp,theFreq )
+        function [ theY ] = Eval( theComp,theFreq,theAsVpa )
             % Y = Eval( Comp,Freq ): Calculate the admittance of Comp
             % at freqs Freq by symY (from symA/symB, num/den, in Cat)
             % to get the admittance. jcr13Mar2015
@@ -240,10 +240,13 @@
             % for example, Hz,H,F,Ohms; or GHz,nH,nF,Ohms. jcr12June2023
             % Provides one row of theY for each set of values in
             % theComp.valEL and solve only for the first Comp 4Feb2025jcr 
+            % Y = Eval( Comp,Freq,true ) returns Y as vpa at digits()
+            % precision instead of double.
             
             if nargin < 2
                 error('Wrong number of parameters passed.');
             end % nargin < 2
+            aAsVpa = nargin >= 3 && theAsVpa;
 
             if isempty(theComp(1)) || isempty(theComp(1).name) || isempty(theComp(1).valEL) || isempty(theFreq)
                 theY = zeros( 1,numel(theFreq) );
@@ -263,6 +266,9 @@
              % Number of value sets to eval the component for, and the number of variables for which values are needed.
             [ aNumCases,nVPassed ] = size( theComp(1).valEL );
             theY = complex( zeros(aNumCases,numel(aFreqjw)) ); % Allocate the return variable.
+            if aAsVpa
+                aYVpa = vpa( zeros(aNumCases,numel(aFreqjw)) );
+            end
             nVNeeded = numel( theComp(1).symVn ); % Number of RLCs we need.
             syms s;
             if nVPassed ~= nVNeeded
@@ -277,11 +283,18 @@
                 end
     
                 try
-                    theY(iCase,:) = double( subs(aSymYs, s, CRSymNum(aFreqjw)) ); % A row vector is expected.
+                    if aAsVpa
+                        aYVpa(iCase,:) = vpa( subs(aSymYs, s, CRSymNum(aFreqjw)) );
+                    else
+                        theY(iCase,:) = double( subs(aSymYs, s, CRSymNum(aFreqjw)) ); % A row vector is expected.
+                    end
                 catch
                     theY(iCase,:) = []; % Solution is no good, keep on going and find others.
                 end % try
             end % iCase
+            if aAsVpa
+                theY = aYVpa;
+            end
                 
         end % CRComp.Eval
 

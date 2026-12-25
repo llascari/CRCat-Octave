@@ -3050,6 +3050,13 @@
             % Be sure we have plenty enough frequencies to do a fit.
             aFreqw = linspace( 1,10,2*( numel(aComp.flagA)+numel(aComp.flagB) ) ); % Frequencies for analysis.
             aY = aComp.Eval(aFreqw); % Accept only synthesis solutions that give this result.
+            if exist('OCTAVE_VERSION','builtin')
+                % Fit to Y at digits() precision: the double Y limits the fitted
+                % element values to about 1e-8, failing the 1e-10 check below.
+                aYFit = aComp.Eval(aFreqw,true);
+            else
+                aYFit = aY;
+            end
 
             % Make sure the analysis equations (used by aComp.Eval, above) are correct.
             aYNodal = aComp.Nodal(aFreqw,theCat); % Evaluate data using nodal analysis.
@@ -3154,7 +3161,7 @@
                             aFixedEL = [];
                         end % if aNumRLC
 
-                        aRmsError = aComp.Fit(aY,aFreqw,aFixedEL); % RMS Error in the transfer function for each synthesis solution.
+                        aRmsError = aComp.Fit(aYFit,aFreqw,aFixedEL);
                         
                         for iTry = 1 : numel( aRmsError )
                             if ( aRmsError(iTry)<1e-10 ) && iSto <= aMaxNumSto % We have room for a good solution.

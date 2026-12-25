@@ -172,8 +172,17 @@ function theSolution = SolveMP( theY,theFreq,theNmax,theMmax,theABFlag )
     else
         aW = imag(2*pi*theFreq);
     end
-    aY = double( theY );
-    aData = sprintf( '%.17g ',[ aW(:).'; real(aY(:)).'; imag(aY(:)).' ] );
+    if isa( theY,'sym' )
+        % Keep the full precision of vpa data.
+        aY = theY(:).';
+        aData = '';
+        for k = 1:numel( aW )
+            aData = [ aData sprintf('%.17g ',aW(k)) char(vpa(real(aY(k)))) ' ' char(vpa(imag(aY(k)))) ' ' ];
+        end
+    else
+        aY = double( theY );
+        aData = sprintf( '%.17g ',[ aW(:).'; real(aY(:)).'; imag(aY(:)).' ] );
+    end
     aCode = { ...
         'import mpmath'
         'ctx = mpmath.mp.clone()'
