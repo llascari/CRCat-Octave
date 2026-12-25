@@ -43,4 +43,9 @@ run_one() {
 }
 export -f run_one
 export OUTDIR LIMIT CATFILE ROOT
+# Build the binary catalog cache (see load_catalog_json) once, before the
+# parallel jobs, so they do not each rebuild it.
+octave-cli --no-init-file --no-history --quiet --eval \
+    "addpath(fullfile('$ROOT','octave')); octave_startup('$ROOT'); load_catalog_json('$CATFILE');" \
+    > "$OUTDIR/logs/cache.log" 2>&1
 seq "$FIRST" "$LAST" | xargs -P "$JOBS" -I{} bash -c 'run_one {}'

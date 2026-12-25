@@ -22,8 +22,17 @@ function out = import_plain_batch( value )
                   '    ex = [conv(v) for v in vals]'
                   '    out.append(ex[0] if shp == [1, 1] else sp.Matrix(shp[0], shp[1], ex))'
                   'return out,' };
-        aSyms = pycall_sympy__( aCode,[ '[' strjoin(aParts,',') ']' ] );
-        aCache( aToDo ) = aSyms;
+        % The symbolic package reads each reply in time quadratic in its
+        % size, so convert in chunks of bounded total length.
+        aChunk = 20000;
+        aLen = cumsum( cellfun( @numel,aParts ) );
+        iFirst = 1;
+        while iFirst <= numel( aToDo )
+            iLast = max( iFirst,find( aLen - aLen(iFirst) + numel(aParts{iFirst}) <= aChunk,1,'last' ) );
+            aSyms = pycall_sympy__( aCode,[ '[' strjoin(aParts(iFirst:iLast),',') ']' ] );
+            aCache( aToDo(iFirst:iLast) ) = aSyms;
+            iFirst = iLast + 1;
+        end % while iFirst
     end % if ~isempty
     for iS = 1:numel( aSpecs )
         if isempty( aSpecs{iS}{2} )
