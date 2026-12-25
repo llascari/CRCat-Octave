@@ -240,12 +240,30 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    to Octave exceeds the 4 GiB per-process limit and the error is swallowed
    by `SetSynthEqn`'s `try`. Both radicands share one square-free part, so
    reducing each value to `P + Q*sqrt(S)` works in principle, but doing it
-   at the end takes over 20 min and inside `_elim` it stalls. 401, 473, 547
-   give rows where MATLAB has none (they pass the fit check). 369, 574,
-   581, 589, 595 came from the 1 h retry without the vpa fix and are being
-   rerun. Timeouts at 1 h: 126, 333, 342, 358, 365, 439 (rerun at 3 h).
+   at the end takes over 20 min and inside `_elim` it stalls. Plain SymPy
+   `solve` (with or without `a0 = 1`, on numerators) and a lex Groebner
+   basis over the coefficient field each run over 15 min without a result.
+   401, 473, 547 give rows where MATLAB has none; checked with random
+   element values, the row (row 1 for 547) recovers the exact elements in
+   5 of 5 draws, so they are valid and are imported once rerun with the vpa
+   fix. 574's single row is one Cardano branch of a cubic (recovers the
+   elements in 1 of 5 draws), while MATLAB's rows use `root()` of a quintic
+   that covers all branches, so 574 stays out of the catalog. 369, 581,
+   589, 595 came from the 1 h retry without the vpa fix and are being rerun.
+   Timeouts at 1 h: 126, 333, 342, 358, 365, 439 (rerun at 3 h).
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
+   Assembling 601 entries takes about 20 min. The first load of a JSON
+   catalog builds a binary cache (~12 min for the base catalog after
+   chunking the import; the symbolic package parses each reply in
+   superlinear time); later loads take seconds, and `sameset_catalog.sh`
+   builds the cache once before its parallel jobs. SameSet time per Id
+   ranges from seconds to over 30 min for large flagSig groups (Id 400's
+   group has 63 members). Ids 1, 50 and 200 match MATLAB's `sameId`
+   (200 lacks only 358, not yet in the catalog). A full run on a
+   preliminary 601-entry catalog was started 2026-12-25 in a separate
+   worktree; `assemble_catalog` rejects SameSet results whose group has
+   changed since, so only those groups need rerunning.
 4. Same for the custom catalog; then the default catalog and the constructor's
    `'default'` path.
 5. Octave-native test fixtures (replace `CRCatTestData/*.mat`); README.
@@ -285,8 +303,8 @@ instead: one entry at a time, the per-process limit, and a 5 s watchdog
 OS acts. A tripped entry gets a `guard` failure marker.
 
 Fleet runs use user units `crcat-g0`…`g5` on rfdude53, `g0`…`g4` on
-rfdude54 and rfdude56, and `g0`…`g2` on rfdude55 (10 GiB unit cap, one CPU,
-guard floor 16 GiB; 20 GiB on rfdude55), each running `run_guarded.sh` over
+rfdude54 and rfdude56, and `g0`…`g2` on rfdude55 (one CPU, guard floor
+16 GiB; 20 GiB on rfdude55), each running `run_guarded.sh` over
 a share of IDs balanced by earlier runtimes. The runs at `aff9307` (900 s,
 then 3600 s for timeouts) had no OOM events or guard trips. The run started
 2026-12-25 12:30 at `573cba5` first reruns the open IDs above into `base/`,
@@ -296,6 +314,13 @@ untracked JSON files from each worktree, compare with the reference, and
 import matches. Row counts below the reference are acceptable only when
 MATLAB's extra rows evaluate to identical element values (as for 351, 427,
 428) or cannot be evaluated at its test point.
+
+**Unit cap rule:** the per-process limit applies to Octave and to its SymPy
+child separately, so a unit's `MemoryMax` must exceed
+`2 * CRCAT_MEM_LIMIT_MB` for each concurrent job (17 GiB for one job at
+8 GiB). On 2026-12-25 a 10 GiB unit running an 8 GiB-limit entry (358) was
+killed by its own cgroup cap; running units were raised live with
+`systemctl --user set-property --runtime crcat-gK MemoryMax=17G`.
 
 To rerun the entry 331 regression from the repository root:
 
@@ -353,4 +378,6 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
   MATLAB's 2 solutions). Generation restarted with Giac.
 - 2026-12-25: `CRSymNum` exact numeric `subs`; guarded fleet generation
   (`run_guarded.sh`); vpa `Y` for the synthesis fit check. 601 of 623 base
-  entries verified and committed.
+  entries verified and committed. Chunked JSON import, SameSet cache
+  warm-up and per-process memory cap; full SameSet run started. Custom
+  catalog generated: entries 1–7 match MATLAB's flagSig and row counts.
