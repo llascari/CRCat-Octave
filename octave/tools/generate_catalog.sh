@@ -7,6 +7,10 @@
 #   octave/tools/generate_catalog.sh FIRST LAST [JOBS] [TIMEOUT_S] [TARGET] [OUTDIR]
 # Example:
 #   octave/tools/generate_catalog.sh 1 623 8 3600
+# CRCAT_MEM_LIMIT_MB (default 4096; 0 disables) caps the virtual memory of each
+# Octave process and its SymPy child, so a runaway entry fails cleanly with an
+# allocation error (status "memory") instead of invoking the kernel OOM killer.
+# Worst-case use is about JOBS * 2 * CRCAT_MEM_LIMIT_MB.
 set -u
 FIRST=${1:?first id}; LAST=${2:?last id}
 JOBS=${3:-4}; LIMIT=${4:-1800}; TARGET=${5:-base}
@@ -22,6 +26,8 @@ run_one() {
     # Tag the job so its SymPy child, which survives Octave being killed on
     # timeout, can be found and stopped afterwards.
     local tag="CRCAT_JOB_TAG=$$-$id-$RANDOM"
+    local memkb=$(( ${CRCAT_MEM_LIMIT_MB:-4096} * 1024 ))
+    [ "$memkb" -gt 0 ] && ulimit -v "$memkb"
     env "$tag" timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
         "addpath(fullfile('$ROOT','octave')); addpath(fullfile('$ROOT','octave','tools')); \
          octave_startup('$ROOT'); generate_entries('$TARGET',$id,'$OUTDIR');" \
@@ -34,6 +40,8 @@ run_one() {
     if [ ! -f "$file" ]; then
         local status=crash
         [ $rc -eq 124 ] || [ $rc -eq 137 ] && status=timeout
+        grep -qiE 'out of memory|MemoryError|bad_alloc|allocation still failed' \
+            "$(printf '%s/logs/%04d.log' "$OUTDIR" "$id")" && status=memory
         printf '{"format":"CRCat-Octave-Entry-1","target":"%s","id":%d,"status":"%s","seconds":%d,"exitCode":%d}\n' \
             "$TARGET" "$id" "$status" "$LIMIT" "$rc" > "$(printf '%s/%04d.fail' "$OUTDIR" "$id")"
     fi

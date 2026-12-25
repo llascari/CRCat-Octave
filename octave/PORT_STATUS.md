@@ -214,6 +214,9 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    rows. The unverified Octave result is under the ignored base `logs/`
    directory, not in the assembler's input. Entry 351 also produced one
    row against two in the saved reference; it still needs a fresh check.
+   The 2026-12-25 remote batches show the same loss for 350, 353, 355, 357
+   (1 row vs 2), 427 (1 vs 3), and 428 (1 vs 4); all are kept aside the
+   same way. Flag signatures match, so the loss is in synthesis.
    Determine whether candidate generation or verification drops the rows.
    Keep timeouts separate from successful entries with no synthesis solutions.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
@@ -239,6 +242,17 @@ completion (or the isolated unit's journal after recovery); outputs
 remain in its `octave/catalog_build/base/`. Do not
 switch revisions in a running worktree. Compare outputs before importing;
 leave mismatches and failure markers out of the assembled inputs.
+
+Memory safety: every 2026-12-25 kill on rfdude53, 54, and 56 was the kernel
+enforcing the job's own cgroup cap (`CONSTRAINT_MEMCG`); each host still had
+more than 50 GiB available, and no system-wide or `systemd-oomd` kill
+occurred. Those cgroup kills still raise desktop notifications, so
+`generate_catalog.sh` now sets a per-process virtual-memory limit
+(`CRCAT_MEM_LIMIT_MB`, default 4096). A runaway entry then fails its own
+allocation and is recorded with status `memory`. Keep a larger cgroup cap
+(above `JOBS * 2 * CRCAT_MEM_LIMIT_MB`) only as a backstop. Stopping a
+service does not stop the separate `systemd-run --scope` units it started;
+kill tagged processes (`CRCAT_JOB_TAG` in `/proc/*/environ`) afterwards.
 
 To rerun the entry 331 regression from the repository root:
 
