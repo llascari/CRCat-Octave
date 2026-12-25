@@ -2988,9 +2988,19 @@
             at2 = subs( at1, Ra, Rc/(a0*Rc/b0-1) ); % Eliminate Ra from the equations.
             aV = [ Lb,Rc,Cc ]; % These are the variables that remain.
             
-            warning('off','symbolic:solve:SolutionsDependOnConditions');
-            aResult = solve( at2( [1 2 5] ), aV,'MaxDegree',4 );
-            warning('on','symbolic:solve:SolutionsDependOnConditions');
+            if exist( 'OCTAVE_VERSION','builtin' ) % No 'MaxDegree' in SymPy solve.
+                aRows = CRSolve( at2( [1 2 5] ),aV );
+                if isempty( aRows )
+                    theELAns = [];
+                    return;
+                end % if isempty
+                aResult = struct( 'Lb',aRows(:,1),'Rc',aRows(:,2),'Cc',aRows(:,3) );
+                theELAns = sym( zeros( size(aRows,1),5 ) );
+            else
+                warning('off','symbolic:solve:SolutionsDependOnConditions');
+                aResult = solve( at2( [1 2 5] ), aV,'MaxDegree',4 );
+                warning('on','symbolic:solve:SolutionsDependOnConditions');
+            end % if exist
             theELAns(:,5) = aResult.Cc;
             theELAns(:,4) = aResult.Rc;
             theELAns(:,3) = aResult.Lb;
@@ -3101,10 +3111,10 @@
                         if isstruct( aSolveEL ) % If only one variable, it is vector sym, otherwise, it should be a struct.
                             aTempSymEL = sym( zeros(aNumSolutions,aNumRLC) );
                             for iV = 1:aNumRLC
-                                aTempSymEL(:,iV) = simplify( aSolveEL.( char( aCatItem.symV(iV) ) ) ); % If multiple solutions, put each one on a different row.
+                                aTempSymEL(:,iV) = CRSimplify( aSolveEL.( char( aCatItem.symV(iV) ) ) ); % If multiple solutions, put each one on a different row.
                             end % for iV
                         elseif ~isempty( aSolveEL )
-                            aTempSymEL = simplify( aSolveEL );
+                            aTempSymEL = CRSimplify( aSolveEL );
                         else
                             aTempSymEL = [];
                         end % if isstruct
