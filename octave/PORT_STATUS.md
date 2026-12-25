@@ -253,6 +253,11 @@ allocation and is recorded with status `memory`. Keep a larger cgroup cap
 (above `JOBS * 2 * CRCAT_MEM_LIMIT_MB`) only as a backstop. Stopping a
 service does not stop the separate `systemd-run --scope` units it started;
 kill tagged processes (`CRCAT_JOB_TAG` in `/proc/*/environ`) afterwards.
+On shared machines use `octave/tools/run_guarded.sh TIMEOUT ID...`
+instead: one entry at a time, the per-process limit, and a 5 s watchdog
+(log in `logs/guard.log`) that stops the run when MemAvailable falls below
+`CRCAT_MIN_AVAIL_MB` (default 16384) or memory pressure rises, before the
+OS acts. A tripped entry gets a `guard` failure marker.
 
 To rerun the entry 331 regression from the repository root:
 
