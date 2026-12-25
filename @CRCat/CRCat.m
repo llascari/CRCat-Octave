@@ -3129,7 +3129,11 @@
                             if ( aRmsError(iTry)<1e-10 ) && iSto <= aMaxNumSto % We have room for a good solution.
                                 % Check to see that we do not already have a solution
                                 % that gives these same RLC values for the test case.
-                                if ~any( rmse( aValSto',aComp.valEL(iTry,1:aNumRLC)' ) < 1e-10 )
+                                % Relative tolerance: element values from the fit
+                                % are only accurate to about 1e-9, so an absolute
+                                % 1e-10 kept numerical duplicates.
+                                aNewVal = aComp.valEL(iTry,1:aNumRLC);
+                                if ~any( rmse( aValSto',aNewVal' ) < 1e-7*max( rms(aNewVal),1e-30 ) )
                                     aSymSto(iSto,:) = aTempSymEL(iTry,:); % Store the synthesis equations.
                                     aValSto(iSto,:) = aComp.valEL(iTry,1:aNumRLC); % Store the synthesized RLC element values.
                                     iSto = iSto + 1;
