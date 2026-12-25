@@ -60,7 +60,9 @@ aSymVersion = '';
 if ~isempty(aSymbolic)
     aSymVersion = aSymbolic{1}.version;
 end
-aKey = hash('md5',[theText OCTAVE_VERSION aSymVersion]);
+% Bump aLoader when the JSON import changes, so stale caches are not used.
+aLoader = 'import-2';
+aKey = hash('md5',[theText OCTAVE_VERSION aSymVersion aLoader]);
 [~,aName] = fileparts(theFileName);
 theName = fullfile(aBase,'crcat-octave',[aName '-' aKey '.bin']);
 end

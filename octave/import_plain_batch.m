@@ -13,6 +13,7 @@ function out = import_plain_batch( value )
         for iT = 1:numel( aToDo )
             aParts{iT} = jsonencode( { aSpecs{aToDo(iT)}{1},aSpecs{aToDo(iT)}{2} } );
         end % for iT
+        % Encoded values are column-major (MATLAB order); sp.Matrix fills rows.
         aCode = { 'import json, re'
                   'pat = re.compile(r"\b([RLC]\w*|[ab]\d+|s)\b(?!\s*\()")'
                   'def conv(v):'
@@ -20,7 +21,7 @@ function out = import_plain_batch( value )
                   'out = []'
                   'for shp, vals in json.loads(_ins[0]):'
                   '    ex = [conv(v) for v in vals]'
-                  '    out.append(ex[0] if shp == [1, 1] else sp.Matrix(shp[0], shp[1], ex))'
+                  '    out.append(ex[0] if shp == [1, 1] else sp.Matrix(shp[1], shp[0], ex).T)'
                   'return out,' };
         % The symbolic package reads each reply in time quadratic in its
         % size, so convert in chunks of bounded total length.
@@ -79,3 +80,12 @@ function [ theOut,theSpecs ] = MarkSym( theValue,theSpecs )
         end % for iV
     end % if isstruct
 end % MarkSym
+
+%!test
+%! syms Ra Ca Rb Cb
+%! aM = [Ra Ca Rb; Cb Ra*Cb 2];
+%! aEnc = struct('m',export_plain_value(aM),'r',export_plain_value([Ra Cb]));
+%! aOut = import_plain_batch(aEnc);
+%! assert(isequal(aOut.m,aM));
+%! assert(isequal(aOut.r,[Ra Cb]));
+%! assert(isequal(aOut.m,import_plain_value(aEnc.m)));

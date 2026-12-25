@@ -77,7 +77,14 @@ function theCat = assemble_catalog( theTarget,theBuildDir,theOutFile,theSameSetD
     end % for iP
 
     if nargin >= 3 && ~isempty( theOutFile )
+        aOutDir = fileparts( theOutFile );
+        if ~isempty( aOutDir ) && ~isfolder( aOutDir )
+            mkdir( aOutDir );
+        end % if
         aFid = fopen( theOutFile,'w' );
+        if aFid < 0
+            error( 'assemble_catalog:open','Cannot write %s',theOutFile );
+        end % if
         fprintf( aFid,'%s\n',jsonencode( export_catalog_plain(theCat) ) );
         fclose( aFid );
         fprintf( 'Wrote %s\n',theOutFile );
