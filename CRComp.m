@@ -209,7 +209,7 @@
                     aSymEL = subs( aSymEL, pi, 3.141592653590 );
 
                     if aNumVn > aNumV % Substitute in the fixed values into the aSymEL variables.
-                        aSymEL = subs( aSymEL, aSymVnFixed, theValVnFixed(iCase,:) );
+                        aSymEL = subs( aSymEL, aSymVnFixed, CRSymNum( theValVnFixed(iCase,:) ) );
                         theComp(1).valEL( iValRow:iValRow+aNumSolutions-1,CRSymHas(theComp(1).symVn,aSymVnFixed) ) = ...
                             repmat( theValVnFixed(iCase,:),aNumSolutions,1 );
                     end % if aNumVn
@@ -271,13 +271,13 @@
 
             for iCase = 1:aNumCases
                 try
-                    aSymYs = subs( theComp(1).symY, theComp(1).symVn, theComp(1).valEL(iCase,:) ); % aSymYs is a function only of s (=jw).
+                    aSymYs = subs( theComp(1).symY, theComp(1).symVn, CRSymNum( theComp(1).valEL(iCase,:) ) ); % aSymYs is a function only of s (=jw).
                 catch
                     aSymYs = sym(0);
                 end
     
                 try
-                    theY(iCase,:) = double( subs(aSymYs, s, aFreqjw) ); % A row vector is expected.
+                    theY(iCase,:) = double( subs(aSymYs, s, CRSymNum(aFreqjw)) ); % A row vector is expected.
                 catch
                     theY(iCase,:) = []; % Solution is no good, keep on going and find others.
                 end % try
@@ -428,7 +428,7 @@
             end % if isempty
 
             theToComp = CRComp( aToId,theCat );
-            theToComp.valEL = double( subs( aXfrm.eqn, aXfrm.fromVar, theFromComp.valEL(1,:) ) );
+            theToComp.valEL = double( subs( aXfrm.eqn, aXfrm.fromVar, CRSymNum( theFromComp.valEL(1,:) ) ) );
 
         end % Transform
         
@@ -560,7 +560,7 @@
             aRealPart = subs( aNumDenConj, 1i, 0 );
 
             % Substitute in the values for the RLCs.
-            aRealPart = subs( aRealPart, aComp.symVn, aComp.valEL(aSolution,:) );
+            aRealPart = subs( aRealPart, aComp.symVn, CRSymNum( aComp.valEL(aSolution,:) ) );
 
             % Evaluate the derivative of the real part with respect to
             % frequency.
@@ -585,7 +585,7 @@
             % Remove all zeros that have zero derivative with respect to
             % frequency (i.e., the real part is tangent to the horizontal
             % axis.
-            aZerosReal = aZerosReal( abs(subs( aDerivative, w, aZerosReal )) > 1.0e-20 );
+            aZerosReal = aZerosReal( abs(subs( aDerivative, w, CRSymNum( aZerosReal ) )) > 1.0e-20 );
             
             % If it still looks passive, i.e., no real non-zero zeros, then
             % it is the same sign everywhere, check to make sure it is positive.

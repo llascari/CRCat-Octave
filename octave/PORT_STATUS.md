@@ -215,8 +215,15 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    directory, not in the assembler's input. Entry 351 also produced one
    row against two in the saved reference; it still needs a fresh check.
    The 2026-12-25 remote batches show the same loss for 350, 353, 355, 357
-   (1 row vs 2), 427 (1 vs 3), and 428 (1 vs 4); all are kept aside the
-   same way. Flag signatures match, so the loss is in synthesis.
+   (1 row vs 2), 427 (1 vs 3), and 428 (1 vs 4).
+   **Cause found:** Octave's `sym(double)` uses a short rational
+   approximation (4.0185432995603225 -> 3034/755), so `CRComp.Eval`
+   rejected valid solutions with non-decimal element values (fit error
+   1.4e-8 > 1e-10). `CRSymNum` now converts exactly (`sym(x,'f')`) at every
+   `subs` of numeric values; entry 157 then gives MATLAB's two rows.
+   Entries 427, 428, and 351 are correct with one row: MATLAB's extra rows
+   give identical element values (duplicates kept by MATLAB's absolute
+   tolerance), so the row-count comparison must allow this.
    Determine whether candidate generation or verification drops the rows.
    Keep timeouts separate from successful entries with no synthesis solutions.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again

@@ -1978,7 +1978,7 @@
                     aSymError = aC2BackSolved - aC1; % For theId1=97,theId2=588, do not use simplify on this one becasue it takes forever.
                     if ~isempty( symvar(aSymError) )
                         % Check to see if numercally evaluates to zero error, i.e., simplify should have worked but is not smart enough.
-                        aNumericalError = norm( double( subs(aSymError,theCat.list(theId1).symV,theCat.list(theId1).testEL) ) );
+                        aNumericalError = norm( double( subs(aSymError,theCat.list(theId1).symV,CRSymNum( theCat.list(theId1).testEL )) ) );
                         if aNumericalError > 1.0e-10
                             % warning('#1 Solve appears to have provided a bad solution for converting id %d (%s) to id %d (%s). Solution ignored.',theId1,theCat.list(theId1).name,theId2,theCat.list(theId2).name);
                             % Bad solution example, first 2 of 4 solutions for Id 33 to 557.
