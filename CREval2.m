@@ -46,6 +46,13 @@ function [theResult,theNum,theDen] = CREval2(theNumCoef,theDenCoef,theFreq)
     
     aIsOctave = exist('OCTAVE_VERSION','builtin') ~= 0;
 
+    if aIsOctave && ( isa(theNumCoef,'sym') || isa(theDenCoef,'sym') )
+        % Multiprecision coefficients (from CRFit): evaluate all frequencies in
+        % one mpmath call; element-wise sym arithmetic is far too slow.
+        [theResult,theNum,theDen] = EvalMP( theNumCoef,theDenCoef,imag(aFreqjw) );
+        return;
+    end % if aIsOctave
+
     % theNumOld = polyval(theNumCoef,aCFreqList);
     % polyval will not take vpa data. So implimenting it with a loop.
     if aIsOctave
@@ -75,3 +82,29 @@ function [theResult,theNum,theDen] = CREval2(theNumCoef,theDenCoef,theFreq)
     theResult = double( aNum ./ aDen );
 
 end % CREval2
+
+function [theResult,theNum,theDen] = EvalMP( theNumCoef,theDenCoef,theW )
+% GNU Octave only: evaluate the rational polynomial at s = j*W in mpmath at
+% digits() digits, or more if the coefficients carry more, and return doubles.
+    aCode = { ...
+        'import mpmath'
+        'ctx = mpmath.mp.clone()'
+        'cs = list(_ins[1]) + list(_ins[2])'
+        'ctx.dps = max([int(_ins[0])] + [int(c._prec*0.30103)+5 for c in cs if isinstance(c, sp.Float)])'
+        'a = [ctx.mpf(sp.Float(c, ctx.dps)) for c in _ins[1]]'
+        'b = [ctx.mpf(sp.Float(c, ctx.dps)) for c in _ins[2]]'
+        'out = []'
+        'for w in _ins[3].split():'
+        '    s = ctx.mpc(0, ctx.mpf(w))'
+        '    n = ctx.polyval(a, s); d = ctx.polyval(b, s)'
+        '    r = n / d'
+        '    out.append("%.17g %.17g %.17g %.17g %.17g %.17g" % (float(ctx.re(r)), float(ctx.im(r)), float(ctx.re(n)), float(ctx.im(n)), float(ctx.re(d)), float(ctx.im(d))))'
+        'return " ".join(out),'
+        };
+    aV = sscanf( pycall_sympy__( aCode,sprintf('%d',digits()),sym(theNumCoef(:).'), ...
+        sym(theDenCoef(:).'),sprintf('%.17g ',theW) ),'%f' );
+    aV = reshape( aV,6,[] );
+    theResult = complex( aV(1,:),aV(2,:) );
+    theNum = complex( aV(3,:),aV(4,:) );
+    theDen = complex( aV(5,:),aV(6,:) );
+end % CREval2 > EvalMP

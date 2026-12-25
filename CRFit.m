@@ -75,7 +75,9 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
     end
 
     % Set up the full matrix.
-    aFull = FillMatrix( theY,theFreq,aNmax,aMmax );
+    if ~aIsOctave
+        aFull = FillMatrix( theY,theFreq,aNmax,aMmax );
+    end
 
     % One of the coefficients must be normalized, we normalize to 1.0.
     % However, if the correct solution for the normalized coefficient is
@@ -87,7 +89,10 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
     
     aBestNormIndex = length(aABFlag) - 2; % Go with the w^2 coefficient.
     aCountLimit = aNmax + aMmax; % This will limit the number of condition numbers checked.
-    if aCountLimit < 100
+    if aIsOctave
+        % Selection by condition number is done in multiprecision in SolveMP.
+        aBestNormIndex = 0;
+    elseif aCountLimit < 100
         aCondOK = 1.0e10; % Keep searching for better soultions when condition number is above this value.
         aBestCond = Inf;
         aCount = 0; % Count the number of denominator coefficients checked for condition number.
@@ -122,12 +127,13 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
     else
         aSolution = vpa( zeros( 1,length(aABFlag) ) );
     end
-    aABFlag(aBestNormIndex) = false; % So will remove norm row,col from aWork matrix, to be used for RHS.
     if aIsOctave
-        % The normal equations are badly conditioned, so solve them in
-        % multiprecision (mpmath, digits() digits) as MATLAB does with vpa.
-        aSolution = SolveMP( theY,theFreq,aNmax,aMmax,aABFlag,aBestNormIndex );
+        % The normal equations are badly conditioned, so choose the
+        % normalized coefficient and solve in multiprecision (mpmath,
+        % digits() digits) as MATLAB does with vpa.
+        aSolution = SolveMP( theY,theFreq,aNmax,aMmax,aABFlag );
     else
+        aABFlag(aBestNormIndex) = false; % So will remove norm row,col from aWork matrix, to be used for RHS.
         aWork = aFull( aABFlag, aABFlag ); % Remove unneded rows and cols.
         aRHS = -aFull( aABFlag, aBestNormIndex ); % Make the RHS and solve for the coef.
         aSolution( aABFlag ) = aWork \ aRHS;
@@ -140,7 +146,9 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
         return;
     end
 
-    aSolution( aBestNormIndex ) = 1; % Set the RHS row,col variable (normalized to 1).
+    if ~aIsOctave
+        aSolution( aBestNormIndex ) = 1; % Set the RHS row,col variable (normalized to 1).
+    end
     theA = aSolution( 1:aNmax );
     theB = aSolution( aNmax+1:end );
     theReturnCode = 1;
@@ -148,11 +156,15 @@ function [ theA,theB,theReturnCode ] = CRFit( theY,theFreq,theFlagA,theFlagB )
 end % CRFit 
 
 
-function theSolution = SolveMP( theY,theFreq,theNmax,theMmax,theABFlag,theNormIndex )
-% Solution = SolveMP( Y,Freq,Nmax,Mmax,ABFlag,NormIndex ): GNU Octave only.
+function theSolution = SolveMP( theY,theFreq,theNmax,theMmax,theABFlag )
+% Solution = SolveMP( Y,Freq,Nmax,Mmax,ABFlag ): GNU Octave only.
 % Builds the same normal matrix as FillMatrix, real(M'*M) with
-% M = [ s.^(Nmax-1:-1:0), -Y.*s.^(Mmax-1:-1:0) ], s = j*w, and solves it
-% with the NormIndex coefficient set to 1, all in mpmath at digits() digits.
+% M = [ s.^(Nmax-1:-1:0), -Y.*s.^(Mmax-1:-1:0) ], s = j*w, picks the
+% coefficient to normalize to 1 with the same condition number search as
+% the MATLAB path, and solves by Gaussian elimination with partial
+% pivoting, all in mpmath at digits() digits. The system is treated as
+% singular when its diagonally scaled condition number reaches 10^digits()
+% (checked below 100 terms) or a pivot is exactly zero.
 % Returns a sym row vector of Floats, or [] if the matrix is singular.
 
     if max( imag(theFreq) ) < 1e-30
@@ -166,32 +178,64 @@ function theSolution = SolveMP( theY,theFreq,theNmax,theMmax,theABFlag,theNormIn
         'import mpmath'
         'ctx = mpmath.mp.clone()'
         'ctx.dps = int(_ins[0])'
-        'N, M, nidx = int(_ins[1]), int(_ins[2]), int(_ins[3]) - 1'
-        'mask = [c == "1" for c in _ins[4]]'
-        'v = [ctx.mpf(x) for x in _ins[5].split()]'
+        'N, M = int(_ins[1]), int(_ins[2])'
+        'mask = [c == "1" for c in _ins[3]]'
+        'v = [ctx.mpf(x) for x in _ins[4].split()]'
         'rows = []'
         'for k in range(0, len(v), 3):'
         '    s = ctx.mpc(0, v[k]); y = ctx.mpc(v[k+1], v[k+2])'
         '    rows.append([s**p for p in range(N-1, -1, -1)] + [-y*s**p for p in range(M-1, -1, -1)])'
         'n = N + M'
         'F = [[ctx.re(ctx.fsum(ctx.conj(r[i])*r[j] for r in rows)) for j in range(n)] for i in range(n)]'
-        'keep = [i for i in range(n) if mask[i] and i != nidx]'
-        'A = ctx.matrix([[F[i][j] for j in keep] for i in keep])'
-        'b = ctx.matrix([-F[i][nidx] for i in keep])'
-        'try:'
-        '    x = ctx.lu_solve(A, b)'
-        'except ZeroDivisionError:'
+        'def sub(nidx):'
+        '    keep = [i for i in range(n) if mask[i] and i != nidx]'
+        '    return keep, [[F[i][j] for j in keep] for i in keep], [-F[i][nidx] for i in keep]'
+        'def gauss(A, b):'
+        '    m = len(A); A = [row[:] + [bi] for row, bi in zip(A, b)]'
+        '    for c in range(m):'
+        '        p = max(range(c, m), key=lambda r: abs(A[r][c]))'
+        '        if A[p][c] == 0: return None'
+        '        A[c], A[p] = A[p], A[c]'
+        '        for r in range(c+1, m):'
+        '            f = A[r][c]/A[c][c]'
+        '            if f:'
+        '                for j in range(c, m+1): A[r][j] -= f*A[c][j]'
+        '    x = [0]*m'
+        '    for r in range(m-1, -1, -1):'
+        '        x[r] = (A[r][m] - ctx.fsum(A[r][j]*x[j] for j in range(r+1, m)))/A[r][r]'
+        '    return x'
+        'best = n - 3'
+        'if n < 100:'
+        '    limit = 3 if n > 10 else n'
+        '    bestc, count, best = ctx.inf, 0, -1'
+        '    for i in range(n-1, N-1, -1):'
+        '        if bestc >= 1e10 and mask[i] and count < limit:'
+        '            count += 1'
+        '            try:'
+        '                sv = ctx.svd_r(ctx.matrix(sub(i)[1]), compute_uv=False)'
+        '                c = max(sv)/min(sv) if min(sv) > 0 else ctx.inf'
+        '            except ZeroDivisionError:'
+        '                c = ctx.inf'
+        '            if c < bestc: best, bestc = i, c'
+        '    if best < 0: return sp.Matrix(0, 0, []),'
+        'keep, A, b = sub(best)'
+        'if n < 100:'
+        '    dg = [1/ctx.sqrt(abs(A[i][i])) if A[i][i] else ctx.one for i in range(len(A))]'
+        '    sv = ctx.svd_r(ctx.matrix([[A[i][j]*dg[i]*dg[j] for j in range(len(A))] for i in range(len(A))]), compute_uv=False)'
+        '    if min(sv) <= 0 or max(sv)/min(sv) >= ctx.mpf(10)**ctx.dps:'
+        '        return sp.Matrix(0, 0, []),'
+        'x = gauss(A, b)'
+        'if x is None or any(not ctx.isfinite(xi) for xi in x):'
         '    return sp.Matrix(0, 0, []),'
         'sol = [sp.Integer(0)]*n'
         'for i, xi in zip(keep, x):'
         '    sol[i] = sp.Float(xi, ctx.dps)'
-        'sol[nidx] = sp.Integer(1)'
+        'sol[best] = sp.Integer(1)'
         'return sp.Matrix([sol]),'
         };
     aMask = char( '0' + logical(theABFlag) );
-    aMask( theNormIndex ) = '1';
     theSolution = pycall_sympy__( aCode,sprintf('%d',digits()),sprintf('%d',theNmax), ...
-        sprintf('%d',theMmax),sprintf('%d',theNormIndex),aMask,aData );
+        sprintf('%d',theMmax),aMask,aData );
     if isempty( theSolution )
         theSolution = [];
     end
