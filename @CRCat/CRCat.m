@@ -2635,9 +2635,16 @@
                 error('Single integer required for Id.');
             end
             
-            aSolution = solve( theCat.list(theId(1)).symA,s );
+            if exist( 'OCTAVE_VERSION','builtin' ) % SymPy closed-form cubic/quartic roots are huge.
+                aSolution = CRRoots( theCat.list(theId(1)).symA,s ); % Already simplified.
+            else
+                aSolution = solve( theCat.list(theId(1)).symA,s );
+                if ~isempty(aSolution)
+                    aSolution = simplify( aSolution );
+                end
+            end
             if ~isempty(aSolution)
-                theCat.list( theId ).symZeros = simplify( aSolution );
+                theCat.list( theId ).symZeros = aSolution;
             else
                 theCat.list( theId ).symZeros = [];
             end
@@ -2655,9 +2662,16 @@
                 error('Single integer required for Id.');
             end
             
-            aSolution = solve( theCat.list(theId(1)).symB,s );
+            if exist( 'OCTAVE_VERSION','builtin' ) % SymPy closed-form cubic/quartic roots are huge.
+                aSolution = CRRoots( theCat.list(theId(1)).symB,s ); % Already simplified.
+            else
+                aSolution = solve( theCat.list(theId(1)).symB,s );
+                if ~isempty(aSolution)
+                    aSolution = simplify( aSolution );
+                end
+            end
             if ~isempty(aSolution)
-                theCat.list( theId ).symPoles = simplify( aSolution );
+                theCat.list( theId ).symPoles = aSolution;
             else
                 theCat.list( theId ).symPoles = [];
             end

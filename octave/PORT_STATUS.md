@@ -44,12 +44,25 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
 - Shipped `@CRCat/Catalogs/*.mat` and `CRCatTestData/*.mat` are MATLAB classdef
   objects and are unusable in Octave. The Octave catalog JSON replaces the
   former. Octave-native test fixtures for the latter are still to do.
-- `CRFit` under Octave now solves the (badly conditioned) normal equations in
-  mpmath at `digits()` digits (`SolveMP`), matching MATLAB's `vpa` path. Before
-  this, correct synthesis solutions could miss the RMS < 1e-10 acceptance test
-  (IV-9 reached 9.6e-8), which caused most "no synthesis" mismatches against
-  MATLAB. `CRFitTest`: 22/23 (only test 7 fails; it also fails in MATLAB R2025a).
-  `CRFitAuto` hairpin S21 (previously stalled at RMS 7.7e-3) is being rechecked.
+- `CRFit` under Octave picks the normalized coefficient by 2-norm condition
+  number and solves the (badly conditioned) normal equations in mpmath at
+  `digits()` digits (`SolveMP`), matching MATLAB's `vpa` path. The system is
+  singular when its diagonally scaled condition number reaches 10^digits().
+  `CRFitTest`: 23/23 (test 7 fails in MATLAB R2025a). `CRFitAuto` hairpin S21
+  matches MATLAB (67 digits, 40 terms, RMS 7.4968e-9, about 10 s).
+  `CREval` evaluates sym coefficients in mpmath at their own precision.
+- **5-element timeouts fixed** (pending confirmation by the full run):
+  - `Zeros`/`Poles` used `solve(poly, s)`. For cubic/quartic factors SymPy
+    builds closed-form roots with Piecewise and simplifies them for hours.
+    `CRRoots` factors the polynomial, solves factors up to degree 2, and keeps
+    `root(poly(z), z, k)` placeholders otherwise, as MATLAB does. XIII-3 (122)
+    now fills in about 40 s.
+  - `CRSolve` under Octave calls SymPy directly with a time-limited cascade:
+    `solve`, then `nonlinsolve`, then `solve(manual=True)`, each limited to
+    `CRCAT_SOLVE_TIMEOUT` s (default 60) via SIGALRM. SIGALRM is blocked in
+    the mask inherited from Octave, so it is unblocked first. Fallback
+    candidates can be spurious; `SetSynthEqn` keeps only those that re-fit
+    with RMS < 1e-10.
 - After the `SolveMP` fix, the 19 entries that disagreed with MATLAB were
   regenerated and all now match. All 131 entries compared so far match the
   MATLAB reference (flagSig and solution-row counts). Entries in flight when
@@ -109,8 +122,10 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | `resize(A,m)` gives m×m in Octave | `A(1:m,:)` | Fixed (`SetSynthEqn`) |
 | `pycall_sympy__` multi-line code | pass a cellstr, one line per cell; tuple returns are multiple outputs | — |
 | sym objects are slow to rebuild from strings | batch with one SymPy call; native `save -binary` of syms is fast | Used in loader cache |
+| `solve(poly, s)` for degree 3/4: huge closed forms, hours in `simplify` | `CRRoots`: factor; `root(...)` placeholders above degree 2 | Fixed (`Zeros`/`Poles`) |
+| `solve` on some 5-element systems never finishes | `CRSolve` cascade with SIGALRM limits (unblock SIGALRM first) | Fixed |
 | `solve(...,'MaxDegree',4)` unsupported | SymPy-specific path | Open (`AltCalcXXIX_5`) |
-| `vpa`/`digits` precision not available to Octave CRFit (double normal equations too ill-conditioned) | build and solve normal equations in mpmath via `pycall_sympy__` | Fixed (`CRFit` `SolveMP`); `CRFitAuto` being rechecked |
+| `vpa`/`digits` precision not available to Octave CRFit (double normal equations too ill-conditioned) | build and solve normal equations in mpmath via `pycall_sympy__` | Fixed (`CRFit` `SolveMP`, `CREval` `EvalMP`) |
 
 ## Plan (milestones, in order)
 
@@ -142,7 +157,8 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
 
 ## Continue here
 
-1. Let the full generation run finish (`octave/catalog_build/base`). Then compare
+1. Let the full generation run finish (`octave/catalog_build/base`; restarted
+   with 10 jobs after the `CRRoots`/`CRSolve` fixes, log `/tmp/genrun2.log`). Then compare
    all entries with the MATLAB reference (`python3 /tmp/compare.py [dir]`;
    `/tmp/matref/base_ref.json` was dumped once from the shipped MAT catalog) and
    regenerate mismatches.
@@ -194,3 +210,7 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
 - All 19 MATLAB mismatches fixed. `SameSet` split into `SameSetOne`; added
   `ProbeSameSet`, `sameset_catalog.sh`, and SameSet overlay in
   `assemble_catalog`. Kept `Nil` for targets without synthesis (source fix).
+- `CRFit`: mpmath norm selection and scaled-condition singularity test
+  (`CRFitTest` 23/23, hairpin matches MATLAB). 5-element timeouts traced to
+  `Zeros`/`Poles` closed-form roots (`CRRoots`) and unbounded `solve`
+  (`CRSolve` cascade). Generation restarted.
