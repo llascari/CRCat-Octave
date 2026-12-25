@@ -16,7 +16,7 @@ function CRCompTest()
         fprintf('Saved catalog not found: %s.\n', aDataFileName);
         quit(1);
     end % if exist
-    aCatStruct = load(aDataFileName);
+    aCatStruct = CRTestData('load',aDataFileName);
     aCat = aCatStruct.theCat;
     fprintf('Test catalog loaded.\n');
 

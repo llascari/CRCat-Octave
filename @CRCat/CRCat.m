@@ -2463,19 +2463,23 @@
         end % FromCatalogData
 
 
-        function theReport = ProbeFill( theCat,theTargetStr,theIdList )
-            % Report = ProbeFill( Cat,TargetStr,IdList ): Development aid for
+        function theReport = ProbeFill( theCat,theTargetStr,theIdList,theSkipSynth )
+            % Report = ProbeFill( Cat,TargetStr,IdList,SkipSynth ): Development aid for
             % porting. Initialize Cat for TargetStr ('base' or 'custom') if
             % Cat.list is empty, then fill each Id in IdList independently,
             % catching errors. Report is a struct array with fields id, name,
             % ok, seconds, and message. Equivalence (SameSet) is not done.
             % If IdList is not passed, fill all Ids; if empty, only initialize.
+            % SkipSynth (default false) is passed to FillOneId.
 
             if isempty( theCat.list )
                 theCat.Init( theTargetStr );
             end % if isempty
             if nargin < 3
                 theIdList = 1:numel( theCat.list );
+            end % if nargin
+            if nargin < 4
+                theSkipSynth = false;
             end % if nargin
             theCat.CheckSymVn;
 
@@ -2485,7 +2489,7 @@
                 theReport(iR).name = theCat.list(aId).name;
                 aTic = tic;
                 try
-                    theCat.FillOneId( aId );
+                    theCat.FillOneId( aId,theSkipSynth );
                     theReport(iR).ok = true;
                 catch aErr
                     theReport(iR).message = aErr.message;
@@ -2856,9 +2860,14 @@
         end % SameSetOne
 
 
-        function FillOneId( theCat,iCatId )
-            % FillOneId( Cat,Id ): Admittance, flag signature, test EL values,
-            % synthesis equations, zeros and poles for one Id.
+        function FillOneId( theCat,iCatId,theSkipSynth )
+            % FillOneId( Cat,Id,SkipSynth ): Admittance, flag signature, test EL values,
+            % synthesis equations, zeros and poles for one Id. If SkipSynth is
+            % true, the synthesis equations are left empty (as for an Id with
+            % no synthesis), e.g., for an Id whose synthesis does not finish.
+            if nargin < 3
+                theSkipSynth = false;
+            end % if nargin
 
             % Set up vectors with synbolic representations all possible coefficients.
             aMaxNumTerms = 21; % e.g., a0 to a20. If bigger circuits analyzed, add more terms.
@@ -2910,7 +2919,11 @@
                 aV = aVtmp(2:end) / aVtmp(1); % We load the normalized coef because we already know that 1 == 1.
                 aVmC = aV - aC; % Set equal to zero and solve for RLCs.
 
-                theCat.SetSynthEqn( iCatId,aVmC );
+                if theSkipSynth
+                    theCat.list(iCatId).symEL = [];
+                else
+                    theCat.SetSynthEqn( iCatId,aVmC );
+                end % if theSkipSynth
 
                 % Set the zeros and poles.
                 theCat.Zeros( iCatId );

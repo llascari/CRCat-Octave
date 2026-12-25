@@ -22,12 +22,18 @@ function CRCatTest(theOptionStr)
     if aUpDate 
         fprintf('BigCat Data file being updated.\n');
         aBigCat = CRCat('base');
-        save(aDataFileName,'aBigCat'); % Saving updated BigCat catalog.
+        if exist('OCTAVE_VERSION','builtin') == 0 % Octave uses the base catalog itself.
+            save(aDataFileName,'aBigCat'); % Saving updated BigCat catalog.
+        end % if exist
         fprintf('BigCat Data File updated.\n');
     else
         fprintf('BigCat Data file being loaded, takes a while ... ');
-        aBigCatStruct = load(aDataFileName);
-        aBigCat = aBigCatStruct.aBigCat;
+        if exist('OCTAVE_VERSION','builtin') ~= 0
+            aBigCat = CRCat('base_nock',0); % Octave: the JSON base catalog.
+        else
+            aBigCatStruct = load(aDataFileName);
+            aBigCat = aBigCatStruct.aBigCat;
+        end % if exist
         fprintf('BigCat Data File loaded.\n');
     end % if aUpDate
 
@@ -46,7 +52,7 @@ function CRCatTest(theOptionStr)
         aCat4 = CRCat('empty');
         aCat5 = CRCat('empty');
         aCat5.Units('ThZ');
-        save(aCompFileName,'aCat','aCat2','aCat3','aCat4','aCat5');
+        CRTestData('save',aCompFileName,struct('aCat',aCat,'aCat2',aCat2,'aCat3',aCat3,'aCat4',aCat4,'aCat5',aCat5));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
@@ -59,7 +65,7 @@ function CRCatTest(theOptionStr)
         aCat4 = CRCat('empty'); % Units should be GHz.
         aCat5 = CRCat('empty');
         aCat5.Units('ThZ');
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         if ~isequal( aMatFile.aCat,aCat )
             fprintf('%sFAILED, Hz.\n',aTestName);
         elseif ~isequal( aMatFile.aCat2,aCat2 )
@@ -82,13 +88,13 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aCompNames = aBigCat.Id2Name(1:length(aBigCat.list));
-        save(aCompFileName,'aCompNames');
+        CRTestData('save',aCompFileName,struct('aCompNames',{aCompNames}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aId = 1:length(aBigCat.list);
         aNames = aBigCat.Id2Name(aId);
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aCompNames = aMatFile.aCompNames;
         if isequal( aNames,aCompNames )
             fprintf('%sOK   \n',aTestName);
@@ -110,7 +116,7 @@ function CRCatTest(theOptionStr)
     if ~aUpDate % names file was updated in previous test.
         fprintf('%sRunning ... ',aTestName);
         aId = 1:length(aBigCat.list);
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aCompNames = aMatFile.aCompNames;
         aCompId = aBigCat.Name2Id( aCompNames );
         if isequal( aId,aCompId )
@@ -132,12 +138,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aCompSigs = aBigCat.UniqueSigs;
-        save(aCompFileName,'aCompSigs');
+        CRTestData('save',aCompFileName,struct('aCompSigs',{aCompSigs}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTestSigs = aBigCat.UniqueSigs;
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aCompSigs = aMatFile.aCompSigs;
         if isequal( aTestSigs,aCompSigs )
             fprintf('%sOK   \n',aTestName);
@@ -160,12 +166,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.NumRLC(aId);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.NumRLC(aId);
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aTest,aComp )
             fprintf('%sOK   \n',aTestName);
@@ -187,12 +193,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.NumRLC;
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.NumRLC;
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aTest,aComp )
             fprintf('%sOK   \n',aTestName);
@@ -223,12 +229,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.SameSymConv(100,39);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.SameSymConv(100,39); % 100 == XII-8, 39 == VII-4
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aTest,aComp )
             fprintf('%sOK   \n',aTestName);
@@ -246,12 +252,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData File being updated ... ',aTestName);
         aComp = aBigCat.ELSens(100,aTestEL,aTestFreq);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.ELSens(100,aTestEL,aTestFreq); % 100 == XII-8
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if max(max(abs(aComp-aTest))) < max(max(aComp)) * 1.0e-10
             fprintf('%sOK   \n',aTestName);
@@ -269,12 +275,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.FindSensEL(100,aTestEL,aTestFreq);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.FindSensEL(100,aTestEL,aTestFreq); % 100 == XII-8
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if max(max(abs(aComp-aTest))) < max(max(aComp)) * 1.0e-10
             fprintf('%sOK   \n',aTestName);
@@ -292,13 +298,13 @@ function CRCatTest(theOptionStr)
         fprintf('%sData file being updated ... ',aTestName);
         aBigCat.SetBestTestEL(100,aTestFreq);
         aComp = aBigCat.list(100).testEL;
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aBigCat.SetBestTestEL(100,aTestFreq);
         aTest = aBigCat.list(100).testEL;
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if max(max(abs(aComp-aTest))) < max(max(aComp)) * 1.0e-10
             fprintf('%sOK   \n',aTestName);
@@ -314,12 +320,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.FlagCensus;
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.FlagCensus;
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aComp,aTest )
             fprintf('%sOK   \n',aTestName);
@@ -337,14 +343,14 @@ function CRCatTest(theOptionStr)
         aCat = CRCat('empty');
         [ aFlag1,aFlag2 ] = aCat.Sig2Flags( '110-111' );
         aComp = [ aFlag1 aFlag2 ];
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aCat = CRCat('empty');
         [ aFlag1,aFlag2 ] = aCat.Sig2Flags( '110-111' );
         aTest = [ aFlag1 aFlag2 ];
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aComp,aTest )
             fprintf('%sOK   \n',aTestName);
@@ -360,12 +366,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = char(aBigCat);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = char(aBigCat);
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aComp,aTest )
             fprintf('%sOK   \n',aTestName);
@@ -381,12 +387,12 @@ function CRCatTest(theOptionStr)
     if aUpDate
         fprintf('%sData file being updated ... ',aTestName);
         aComp = aBigCat.Transformation(100,39);
-        save(aCompFileName,'aComp');
+        CRTestData('save',aCompFileName,struct('aComp',{aComp}));
         fprintf('%sFile updated.\n',aTestName);
     else
         fprintf('%sRunning ... ',aTestName);
         aTest = aBigCat.Transformation(100,39);
-        aMatFile = load(aCompFileName);
+        aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
         if isequal( aComp,aTest )
             fprintf('%sOK   \n',aTestName);

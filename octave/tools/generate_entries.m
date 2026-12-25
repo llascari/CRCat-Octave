@@ -2,7 +2,10 @@ function generate_entries( theTarget,theIds,theOutDir )
     % generate_entries( Target,Ids,OutDir ): Generate catalog entries Ids of
     % Target ('base' or 'custom') with GNU Octave alone and write one JSON
     % file per entry, OutDir/NNNN.json, with status, timing and the entry in
-    % portable plain form. Used by generate_catalog.sh.
+    % portable plain form. Used by generate_catalog.sh. If the environment
+    % variable CRCAT_SKIP_SYNTH is 1, synthesis is skipped (empty symEL) and
+    % the message says so; use this only for Ids whose synthesis does not
+    % finish, so that the catalog still has their admittance and flagSig.
 
     warning('off','OctSymPy:sym:rationalapprox');
     if ~exist( theOutDir,'dir' )
@@ -10,7 +13,8 @@ function generate_entries( theTarget,theIds,theOutDir )
     end % if ~exist
 
     aCat = CRCat('empty',0);
-    aReport = aCat.ProbeFill( theTarget,theIds );
+    aSkipSynth = strcmp( getenv('CRCAT_SKIP_SYNTH'),'1' );
+    aReport = aCat.ProbeFill( theTarget,theIds,aSkipSynth );
     aVer = pkg('list','symbolic');
     aSymPy = pycall_sympy__('return sp.__version__,');
 
@@ -27,6 +31,9 @@ function generate_entries( theTarget,theIds,theOutDir )
             aOut.status = 'error';
         end % if ok
         aOut.message = aReport(iR).message;
+        if aSkipSynth && aReport(iR).ok
+            aOut.message = 'synthesis skipped';
+        end % if aSkipSynth
         aOut.seconds = round( 10*aReport(iR).seconds )/10;
         aOut.tools = sprintf( 'Octave %s, symbolic %s, SymPy %s', ...
             OCTAVE_VERSION,aVer{1}.version,aSymPy );

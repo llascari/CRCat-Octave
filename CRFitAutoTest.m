@@ -13,7 +13,7 @@ function CRFitAutoTest()
     if exist(aCatFileName, 'file') ~= 2
         error('Saved catalog not found: %s.\n', aCatFileName);
     end % if exist
-    aCatStruct = load(aCatFileName);
+    aCatStruct = CRTestData('load',aCatFileName);
     aCat = aCatStruct.theCat;
     fprintf('\nTest catalog loaded.\n\n');
 
