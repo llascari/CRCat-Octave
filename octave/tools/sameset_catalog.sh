@@ -8,6 +8,8 @@
 #   octave/tools/sameset_catalog.sh CATFILE FIRST LAST [JOBS] [TIMEOUT_S] [OUTDIR]
 # Example:
 #   octave/tools/sameset_catalog.sh octave/Catalogs/ABaseCatalog.json 1 623 12 7200
+# CRCAT_MEM_LIMIT_MB (default 4096; 0 disables) caps the virtual memory of each
+# Octave process and its SymPy child, as in generate_catalog.sh.
 set -u
 CATFILE=${1:?catalog json}; FIRST=${2:?first id}; LAST=${3:?last id}
 JOBS=${4:-4}; LIMIT=${5:-3600}
@@ -24,6 +26,8 @@ run_one() {
     # Tag the job so its SymPy child, which survives Octave being killed on
     # timeout, can be found and stopped afterwards.
     local tag="CRCAT_JOB_TAG=$$-$id-$RANDOM"
+    local memkb=$(( ${CRCAT_MEM_LIMIT_MB:-4096} * 1024 ))
+    [ "$memkb" -gt 0 ] && ulimit -v "$memkb"
     env "$tag" timeout --kill-after=30 "$LIMIT" octave-cli --no-init-file --no-history --quiet --eval \
         "addpath(fullfile('$ROOT','octave')); addpath(fullfile('$ROOT','octave','tools')); \
          octave_startup('$ROOT'); sameset_entries('$CATFILE',$id,'$OUTDIR');" \
@@ -36,6 +40,8 @@ run_one() {
     if [ ! -f "$file" ]; then
         local status=crash
         [ $rc -eq 124 ] || [ $rc -eq 137 ] && status=timeout
+        grep -qiE 'out of memory|MemoryError|bad_alloc|allocation still failed' \
+            "$(printf '%s/logs/%04d.log' "$OUTDIR" "$id")" && status=memory
         printf '{"format":"CRCat-Octave-SameSet-1","id":%d,"status":"%s","seconds":%d,"exitCode":%d}\n' \
             "$id" "$status" "$LIMIT" "$rc" > "$(printf '%s/%04d.fail' "$OUTDIR" "$id")"
     fi
