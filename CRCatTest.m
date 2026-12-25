@@ -236,7 +236,7 @@ function CRCatTest(theOptionStr)
         aTest = aBigCat.SameSymConv(100,39); % 100 == XII-8, 39 == VII-4
         aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
-        if isequal( aTest,aComp )
+        if CRTestData( 'isequal',aTest,aComp )
             fprintf('%sOK   \n',aTestName);
         else
             fprintf('%sFAILED.\n',aTestName);
@@ -394,7 +394,7 @@ function CRCatTest(theOptionStr)
         aTest = aBigCat.Transformation(100,39);
         aMatFile = CRTestData('load',aCompFileName);
         aComp = aMatFile.aComp;
-        if isequal( aComp,aTest )
+        if CRTestData( 'isequal',aComp,aTest )
             fprintf('%sOK   \n',aTestName);
         else
             fprintf('%sFAILED.\n',aTestName);
