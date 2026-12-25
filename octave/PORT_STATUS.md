@@ -156,6 +156,7 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | multi-var multi-solution `solve` returns a cell array of structs | `CRSolve`: rows = solutions, columns = vars | Fixed in `SetSynthEqn`; open in `SameSymConv` |
 | `resize(A,m)` gives m×m in Octave | `A(1:m,:)` | Fixed (`SetSynthEqn`) |
 | `pycall_sympy__` multi-line code | pass a cellstr, one line per cell; tuple returns are multiple outputs | — |
+| `sp.Matrix(r,c,list)` fills row-major; encoded values are column-major | build `sp.Matrix(c,r,list).T` | Fixed (`import_plain_batch`, with `%!test`) |
 | sym objects are slow to rebuild from strings | batch with one SymPy call; native `save -binary` of syms is fast | Used in loader cache |
 | `solve(poly, s)` for degree 3/4: huge closed forms, hours in `simplify` | `CRRoots`: factor; `root(...)` placeholders above degree 2 | Fixed (`Zeros`/`Poles`) |
 | `solve` on some 5-element systems never finishes | `CRSolve` cascade with SIGALRM limits (unblock SIGALRM first) | Fixed |
@@ -234,23 +235,32 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    keeps an existing `testEL`), so Octave's `FindSensEL` result, which
    follows the code, differs for most entries; only the synthesis test
    point depends on it.
-   Still open: 527, 562, 579, 582, 588, 616, 376 give fewer rows. For 562
-   the cascade's `_elim` finds both solutions (about 130 s) but returns
-   300k-character radical expressions (MATLAB's are about 1k); the transfer
-   to Octave exceeds the 4 GiB per-process limit and the error is swallowed
-   by `SetSynthEqn`'s `try`. Both radicands share one square-free part, so
-   reducing each value to `P + Q*sqrt(S)` works in principle, but doing it
-   at the end takes over 20 min and inside `_elim` it stalls. Plain SymPy
-   `solve` (with or without `a0 = 1`, on numerators) and a lex Groebner
-   basis over the coefficient field each run over 15 min without a result.
-   401, 473, 547 give rows where MATLAB has none; checked with random
-   element values, the row (row 1 for 547) recovers the exact elements in
-   5 of 5 draws, so they are valid and are imported once rerun with the vpa
-   fix. 574's single row is one Cardano branch of a cubic (recovers the
-   elements in 1 of 5 draws), while MATLAB's rows use `root()` of a quintic
-   that covers all branches, so 574 stays out of the catalog. 369, 581,
-   589, 595 came from the 1 h retry without the vpa fix and are being rerun.
-   Timeouts at 1 h: 126, 333, 342, 358, 365, 439 (rerun at 3 h).
+   **Final base entries (2026-12-25):** all 623 generated; every flagSig
+   matches MATLAB and 591 have MATLAB's row count. The other 32:
+   - 401, 473: one row where MATLAB has none; 547: two rows, of which row 2
+     was removed because it recovers the element values in 0 of 5 random
+     draws (row 1: 5 of 5; see the entry's `message`).
+   - No synthesis equations (`symEL` empty, as for 132 MATLAB entries):
+     527, 562, 579, 588, 589, 616 (synthesis returned no row; for 562 see
+     below); 342, 369 (3 h / 1 h timeouts) and 574 (its single row is one
+     Cardano branch, 1 of 5 draws) are `CRCAT_SKIP_SYNTH=1` placeholders.
+   - Fewer rows than MATLAB, Octave rows verified: 212, 248, 329, 351, 359,
+     368, 374, 402, 427, 428, 440, 456, 505, 532, 593 (MATLAB's extra rows
+     give the same element values at `testEL`), and 360, 376, 392, 582,
+     612 (MATLAB has one more distinct solution; 612 has 2 of MATLAB's 4
+     rows, which are 2 distinct). 582's row recovers the elements in 4 of 5
+     draws.
+   For 562 the cascade's `_elim` finds both solutions (about 130 s) but
+   returns 300k-character radical expressions (MATLAB's are about 1k); the
+   transfer to Octave exceeds the per-process limit. Plain SymPy `solve`
+   (with or without `a0 = 1`, on numerators) and a lex Groebner basis each
+   run over 15 min without a result.
+   A regeneration of 333 tracked entries with the vpa fix under full fleet
+   load matched 275 exactly; the rest differ in form only (`root()`
+   placeholders for zeros/poles), except 12 whose `symEL` came out as a
+   bulkier, sometimes single-branch form (e.g. 127, 163), probably because
+   the solver cascade's time limits fell through under load. The tracked
+   (MATLAB-verified) entries were kept.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
    Assembling 601 entries takes about 20 min. The first load of a JSON
@@ -264,9 +274,21 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    preliminary 601-entry catalog was started 2026-12-25 in a separate
    worktree; `assemble_catalog` rejects SameSet results whose group has
    changed since, so only those groups need rerunning.
-4. Same for the custom catalog; then the default catalog and the constructor's
+   **That run was discarded:** until `c0ecf2d`, `import_plain_batch`
+   loaded every sym matrix with more than one row and column in the wrong
+   (row-major) order, so the 65 multi-row `symEL` entries were scrambled in
+   every loaded or assembled catalog and in loaded test fixtures, and
+   SameSet fitted with wrong synthesis equations. Entry files were never
+   affected (generation starts from an empty catalog). The binary cache key
+   now includes a loader version (`aLoader` in `load_catalog_json.m`).
+4. Custom catalog: done. `octave/Catalogs/ACustomCatalog.json`, 8 entries
+   (entry 8 took 31 min), flagSig, rows and SameSet groups (1-5, 6-7, 8)
+   match MATLAB. Next: the default catalog and the constructor's
    `'default'` path.
-5. Octave-native test fixtures (replace `CRCatTestData/*.mat`); README.
+5. Test fixtures: `CRTestData` reads/writes JSON under Octave (converted
+   from the shipped `.mat`; `ACustomCatalogForTest.json` from Octave's
+   custom catalog). `CRCompTest` and `CRFitAutoTest` pass; `CRCatTest` to
+   be rerun on the final base catalog. README still to update.
 
 ### Resuming the distributed batches
 
