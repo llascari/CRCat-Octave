@@ -266,6 +266,15 @@ instead: one entry at a time, the per-process limit, and a 5 s watchdog
 `CRCAT_MIN_AVAIL_MB` (default 16384) or memory pressure rises, before the
 OS acts. A tripped entry gets a `guard` failure marker.
 
+Fleet run started 2026-12-25 08:00 at `aff9307`: user units `crcat-g0`…`g5`
+on rfdude53, `g0`…`g4` on rfdude54 and rfdude56, and `g0`…`g2` on rfdude55,
+each `run_guarded.sh 900` over a round-robin share of the 281 missing IDs
+(10 GiB unit cap, one CPU, guard floor 16 GiB; 20 GiB on rfdude55). Collect
+untracked `octave/catalog_build/base/*.json` from each worktree, compare
+with the reference, and import matches. Row counts below the reference are
+acceptable only when MATLAB's extra rows evaluate to identical element
+values (as for 351, 427, 428).
+
 To rerun the entry 331 regression from the repository root:
 
 ```sh
