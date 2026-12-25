@@ -40,3 +40,19 @@ function generate_entries( theTarget,theIds,theOutDir )
     end % for iR
 
 end % generate_entries
+
+%!test
+%! state = warning('query','OctSymPy:sym:rationalapprox');
+%! restore = onCleanup(@() warning(state));
+%! warning('off','OctSymPy:sym:rationalapprox');
+%! cat = CRCat('empty',0);
+%! report = cat.ProbeFill('base',331);
+%! assert(report.ok,report.message);
+%! assert(size(cat.list(331).symEL),[1 5]);
+%! freq = [1/16 1/8 1/4 1/2 1 2 3 4 5 6 8 10 12 16];
+%! for el = [3 2 5 7 1; 2 3 3 5 4].'
+%!     comp = CRComp(331,cat,el.');
+%!     err = comp.Fit(comp.Nodal(freq,cat),freq);
+%!     assert(isscalar(err) && err < 1e-10);
+%!     assert(norm(comp.valEL - el.',inf) < 1e-7*norm(el,inf));
+%! endfor

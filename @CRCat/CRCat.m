@@ -2981,7 +2981,18 @@
             % AltCalcXXIX_5(~,VmC): Direct application of MATLAB solve
             % does not work for this Id. Instead, do a couple obvious
             % substitutions and then solve for what's left. jcr1Apr2015
-            
+
+            if nargin == 1 % Octave: try compact candidates using all coefficients first.
+                aFile = fullfile( fileparts( fileparts( mfilename('fullpath') ) ),'crcat_solve.py' );
+                aCode = { ...
+                    'g = {}'
+                    'exec(compile(open(_ins[0]).read(), _ins[0], "exec"), g)'
+                    'return g["solve_xxix_5"](),'
+                    };
+                theELAns = pycall_sympy__( aCode,aFile );
+                return;
+            end % if nargin
+
             syms Ra La Lb Rc Cc a0 a2 b0 b3
             
             at1 = subs( theVmC, La, Lb/(a2*Lb/b3-1) ); %Eliminate La from the equations.
@@ -3072,7 +3083,11 @@
             aComboList = aComboListInitial( aLogicalRows,: );
             nRow = numel( aComboList(:,1) );
 
-            for iCombo = 1:ceil( nRow/7 ):nRow % if more than 7 combos, skip some so that we get about 7 cases done.
+            aComboIndices = 1:ceil( nRow/7 ):nRow; % Try about 7 combinations at most.
+            if exist('OCTAVE_VERSION','builtin') && strcmp(aCatItem.name,'XXIX-5')
+                aComboIndices = [0 aComboIndices];
+            end % if exist
+            for iCombo = aComboIndices
                 if iSto <= aMaxNumSto
     
                     % A couple Ids have alternate solutions
@@ -3082,7 +3097,11 @@
                         case  'XXIX-1' % Xfm eqv comp XXI-1 for solution. A direct solve fails for this one.
                            aSolveEL = theCat.AltCalcXXIX_1;
                         case  'XXIX-5' % A direct solve fails for this one. Use alt approach.
-                           aSolveEL = theCat.AltCalcXXIX_5( theVmC( aComboList(iCombo,:) ) );
+                           if iCombo == 0
+                               aSolveEL = theCat.AltCalcXXIX_5();
+                           else
+                               aSolveEL = theCat.AltCalcXXIX_5( theVmC( aComboList(iCombo,:) ) );
+                           end % if iCombo
                         otherwise
                            warning('off','symbolic:solve:warnmsg3');
                            warning('off','symbolic:solve:SolutionsDependOnConditions');                   
@@ -3113,6 +3132,8 @@
                             for iV = 1:aNumRLC
                                 aTempSymEL(:,iV) = CRSimplify( aSolveEL.( char( aCatItem.symV(iV) ) ) ); % If multiple solutions, put each one on a different row.
                             end % for iV
+                        elseif iCombo == 0
+                            aTempSymEL = aSolveEL; % Preserve the factored rational result.
                         elseif ~isempty( aSolveEL )
                             aTempSymEL = CRSimplify( aSolveEL );
                         else
@@ -3150,6 +3171,9 @@
                                 end % if any
                             end % if aRMSE(iTry)
                         end % for iTry
+                        if iCombo == 0 && iSto > 1
+                            break; % The compact path passed the full-response check.
+                        end % if iCombo
                     end % if aNumSolutions
                 end % if iSto
             end % for iCombo

@@ -39,6 +39,31 @@ def _formula_roots(c):
     raise ValueError('degree')
 
 
+def solve_xxix_5():
+    """Generic synthesis for XXIX-5, in Ra, La, Lb, Rc, Cc order."""
+    a0, a1, a2, b0, b1, b2, b3 = sp.symbols('a0 a1 a2 b0 b1 b2 b3')
+    k, p = b3 / a2, b0 / a0
+    x, d, w, q, h, z = sp.symbols('x d w q h z')
+    u = (d - 1)*x - d
+    # With x = Lb/k and d = (b1/a0)/k, u/(x*(x-2)) = p/Rc.
+    # Substitute into b2/a0 and combine with a1/a0 for a quadratic.
+    cubic = (w*(x - d) - q*(x - 2))*(x - 2)**2 - h*u*(x - d)**2
+    quadratic = (z - w)*x*(x - d) + q*(x - 1)*(x - 2)
+    p3, p2, p1, p0 = sp.Poly(cubic, x).all_coeffs()
+    q2, q1, q0 = sp.Poly(quadratic, x).all_coeffs()
+    # q2**2 times the remainder is linear and shares the physical root.
+    constant = p3*q1*q0 - p2*q0*q2 + p0*q2**2
+    linear = p3*(q1**2 - q2*q0) - p2*q1*q2 + p1*q2**2
+    root = -constant/linear
+    root = root.xreplace({d: b1/(a0*k), w: b2/a0, q: a2*p/a0, h: k**2/p, z: k*a1/a0})
+    lb, la = k*root, k*root/(root - 1)
+    # Recover the other elements without dividing by La-Lb.
+    inv_total_r = (lb*a1 - b2)/(a0*lb**2)
+    cc = (a1/a0 - (la + lb)*inv_total_r)/p
+    rc_fraction = a2/(a0*cc*(la + lb))
+    return sp.Matrix([[p/rc_fraction, la, lb, p/(1 - rc_fraction), cc]])
+
+
 def _elim(eqs, vs, maxdeg=4):
     """Triangular elimination: substitute variables appearing linearly,
     eliminate with resultants, solve univariate factors up to maxdeg in

@@ -79,19 +79,21 @@ octave-cli --no-init-file --quiet --eval "addpath(fullfile(pwd,'octave')); octav
   polynomial elimination with closed-form roots; `CRSimplify` bounds symbolic
   simplification, and `AltCalcXXIX_5` now uses `CRSolve` under Octave.
   On 2026-12-25, entry 156 regenerated without Giac in 90.6 s and produced
-  two synthesis rows, matching the optional MATLAB reference. All 291
+  two synthesis rows, matching the optional MATLAB reference. All 299
   available base checkpoints match that reference by flag signature and
   synthesis row count; this is not a full numerical comparison. Regenerated
-  entries 141 and 143 each have one synthesis row, as expected after the
-  dedup fix. Entry 331
-  (XXIX-5) still timed out in a 240 s Octave-only probe. There is no validated
-  synthesis result for 331 yet. The bounded scopes peaked at 476 MiB for
-  156 and 1.9 GiB for 331, below the 6 GiB ceiling.
-- **Entry 331 bottleneck.** A second bounded probe sampled the live Python
-  stack every 20 s. Once the solver produced the large radical matrix, the
-  Octave Symbolic bridge spent repeated samples pretty-printing it (both
-  ASCII and Unicode) for transport, even though nothing was displayed.
-  Increasing the solve timeout alone does not address this.
+  entries 141, 143, and 154 each have one synthesis row, as expected after
+  deduplication.
+- **Entry 331 (XXIX-5).** The Symbolic bridge spent minutes pretty-printing
+  the original radical matrix for transport. The new Octave path uses the
+  linear remainder of two polynomials to get a compact rational expression,
+  then applies the full-response check. If the compact candidate does not
+  pass that check, generation still tries the original Octave solve path.
+  Generation without Giac passed in 57.4 s, with one synthesis row matching
+  the reference. The Octave regression also recovered known element values
+  from numerical nodal responses with distinct and equal inductances.
+  The rational formula assumes a nonzero linear remainder coefficient;
+  these tests are not an exhaustive singular-case analysis.
 - **Duplicate rows fixed.** `SetSynthEqn` deduplicated with an absolute
   RMS < 1e-10 on element values that are only accurate to about 1e-9, so
   equal solutions were kept twice (ids 141, 143, 154, 160; a fresh MATLAB run
@@ -158,7 +160,7 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | `solve(poly, s)` for degree 3/4: huge closed forms, hours in `simplify` | `CRRoots`: factor; `root(...)` placeholders above degree 2 | Fixed (`Zeros`/`Poles`) |
 | `solve` on some 5-element systems never finishes | `CRSolve` cascade with SIGALRM limits (unblock SIGALRM first) | Fixed |
 | SymPy's general solvers miss some 5-element synthesis systems | resultant elimination and optional Giac fallback in `CRSolve` (`CRCAT_GIAC`) | Entry 156 verified without Giac; remaining entries unverified |
-| `solve(...,'MaxDegree',4)` unsupported | Octave `CRSolve` path in `AltCalcXXIX_5` | Ported; entry 331 still times out |
+| `solve(...,'MaxDegree',4)` unsupported | Compact rational synthesis in `AltCalcXXIX_5`; original Octave solve as fallback | Entry 331 generated and tested |
 | `vpa`/`digits` precision not available to Octave CRFit (double normal equations too ill-conditioned) | build and solve normal equations in mpmath via `pycall_sympy__` | Fixed (`CRFit` `SolveMP`, `CREval` `EvalMP`) |
 
 ## Plan (milestones, in order)
@@ -207,20 +209,37 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    MATLAB only when the optional reference is available. The previous
    comparison used local, untracked `/tmp/compare.py` and
    `/tmp/matref/base_ref.json`; neither is needed to generate the catalog.
-2. For entry 331, try reducing the equations before expanding radicals.
-   Besides the existing substitutions for `La` and `Ra`, the coefficient
-   `b1/a0` gives `Rc = (b0/a0)*(Lb-La)/(b1/a0-La)`. Express `Cc` from `a2/a0`,
-   then substitute into the `b2/a0` equation. The nonzero numerator factor
-   is cubic in `Lb`; an exact symbolic probe recovered all five elements for
-   three nondegenerate element sets. This is not yet integrated. Check
-   singular back-substitution (e.g. `La == Lb`), branch selection, and the
-   complete transfer-function fit before replacing the current method.
+2. Investigate missing synthesis branches. Entry 157 (XXI-2) produced one
+   Octave row, while a fresh MATLAB run also confirmed the two reference
+   rows. The unverified Octave result is under the ignored base `logs/`
+   directory, not in the assembler's input. Entry 351 also produced one
+   row against two in the saved reference; it still needs a fresh check.
+   Determine whether candidate generation or verification drops the rows.
    Keep timeouts separate from successful entries with no synthesis solutions.
 3. Assemble the base JSON catalog, run `sameset_catalog.sh` on it, assemble again
    with the SameSet results, and commit `octave/Catalogs/ABaseCatalog.json`.
 4. Same for the custom catalog; then the default catalog and the constructor's
    `'default'` path.
 5. Octave-native test fixtures (replace `CRCatTestData/*.mat`); README.
+
+### Resuming the distributed batches
+
+The 2026-12-25 workers use separate detached worktrees pinned to `1c66052`
+for IDs unaffected by the XXIX-5 change. Assigned ranges are 338–345 then
+354–383, 346–353 then 384–413, and 414–443. Each worker runs at most two
+catalog processes with an 8 GiB group memory cap, no swap, and 600 s per
+entry. Follow-up units are bounded to three hours. Use the
+`crcat-catalog-FIRST-LAST.service` user journal on the worker to check
+completion; outputs remain in its `octave/catalog_build/base/`. Do not
+switch revisions in a running worktree. Compare outputs before importing;
+leave mismatches and failure markers out of the assembled inputs.
+
+To rerun the entry 331 regression from the repository root:
+
+```sh
+CRCAT_GIAC= octave-cli --no-init-file --quiet --eval \
+  "addpath('octave','octave/tools'); octave_startup(pwd); sym(1); assert(test('generate_entries','verbose'));"
+```
 
 ## Possible future path: a native Python port
 
