@@ -160,3 +160,12 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 - Entry regeneration under full load can return bulkier or single-branch
   forms (solver time limits fall through); keep verified entries.
 - Never pass name patterns to `pkill`/`killall` on shared hosts.
+- After every launch, check one job's real settings:
+  `tr '\0' '\n' < /proc/PID/environ | grep -E 'CRCAT|OPENBLAS'` and
+  `grep 'address space' /proc/PID/limits`. A templated launch command once
+  rewrote `CRCAT_MEM_LIMIT_MB` into another name, so jobs silently ran
+  with the 4096 MB default.
+- A running job's limit can be lowered without a restart:
+  `prlimit --pid PID --as=BYTES:BYTES` (keep it above the current
+  `VmSize` in `/proc/PID/status`; later allocations beyond it fail
+  gracefully).
