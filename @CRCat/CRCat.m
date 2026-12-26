@@ -2522,6 +2522,9 @@
                 catch aErr
                     aOK = false;
                     aMsg = aErr.message;
+                    if ~isempty( aErr.stack )
+                        aMsg = sprintf( '%s (at %s line %d)',aMsg,aErr.stack(1).name,aErr.stack(1).line );
+                    end
                 end
                 theReport(end+1) = struct( 'id',iId,'name',theCat.list(iId).name,'ok',aOK, ...
                     'seconds',toc(aTic),'message',aMsg ); %#ok<AGROW>

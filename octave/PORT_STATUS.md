@@ -153,7 +153,7 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
 | `arrayfun` over a sym vector calls once with the whole vector | iterate indices `arrayfun(@(i) f(v(i)),1:numel(v))` | Fixed (flag signatures in `FinishCatFill`) |
 | `numden` of nested rational leaves `1/s` | `CRNumDen`: SymPy `cancel(together(Y))`, then expand | Fixed |
 | `has(vec, vec)` compares element-wise | `CRSymHas` (MATLAB semantics) | Fixed (`CRComp.Fit`, `SetSynthEqn`) |
-| multi-var multi-solution `solve` returns a cell array of structs | `CRSolve`: rows = solutions, columns = vars | Fixed in `SetSynthEqn`; open in `SameSymConv` |
+| multi-var multi-solution `solve` returns a cell array of structs | `CRSolve`: rows = solutions, columns = vars | Fixed in `SetSynthEqn` and `SameSymConv` (row order may differ from MATLAB) |
 | `resize(A,m)` gives m×m in Octave | `A(1:m,:)` | Fixed (`SetSynthEqn`) |
 | `pycall_sympy__` multi-line code | pass a cellstr, one line per cell; tuple returns are multiple outputs | — |
 | `sp.Matrix(r,c,list)` fills row-major; encoded values are column-major | build `sp.Matrix(c,r,list).T` | Fixed (`import_plain_batch`, with `%!test`) |
@@ -281,6 +281,35 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    SameSet fitted with wrong synthesis equations. Entry files were never
    affected (generation starts from an empty catalog). The binary cache key
    now includes a loader version (`aLoader` in `load_catalog_json.m`).
+   **Final SameSet run (started 2026-12-25 16:02, in progress):** on the
+   final 623-entry catalog (assembled without SameSet from the committed
+   `octave/catalog_build/base/`, md5 `43fe225dad27f63de6d1ca76f26819a1`;
+   regenerate it with the assemble command above if needed), on four hosts
+   as described in [FLEET.md](FLEET.md): per host a forward unit
+   (`crcat-ss`, Ids largest group first, 6 h per Id) and a reverse unit
+   (`crcat-ss2`), outputs in each host's own output directory.
+   Status at 20:50: 109 results trusted; the rest being (re)computed.
+   - **OpenBLAS lesson:** jobs without `OPENBLAS_NUM_THREADS=1` exceed the
+     2560 MB per-process limit inside numeric calls. `CRComp.Eval` catches
+     the failure and drops the case silently, so results can be wrong while
+     reporting `ok`; a second dropped case then errors with
+     `A(..,I,..) = []: index out of bounds` (Eval line 292; an inherited
+     bug: the deletion index does not account for earlier deletions).
+     Reproduced on Id 16: error without the setting, `ok` in 79 s with it.
+     Every result from a unit without the setting was moved to a
+     `suspect/` folder (not to be used) and is being rerun.
+   - The 63-member flagSig group (Ids 30, 33, 37, 43, …) needs 30 min to
+     over 3.5 h per Id; 2 h was too short (26 timeouts, rerun at 6 h).
+   - Ids 210, 474, 619 failed on memory/timeout; rerun alone with
+     `CRCAT_MEM_LIMIT_MB=8192` (`MemoryMax=17G`) after the fleet run,
+     with any other `.fail`/`error` Ids.
+   - Then: collect into `octave/catalog_build/sameset_ABaseCatalog/`,
+     check every `status` is `ok`, assemble with SameSet (command above),
+     spot-check `sameId` against the reference (Ids 1, 50, 200 matched
+     before), commit the results and `ABaseCatalog.json`; rerun
+     `CRCatTest` (test 15 needs SameSet), then build the default catalog
+     (`CRCat('default')`, about 2 h, 17 GiB unit) and commit
+     `ADefaultCatalog.json`; finalize README.
 4. Custom catalog: done. `octave/Catalogs/ACustomCatalog.json`, 8 entries
    (entry 8 took 31 min), flagSig, rows and SameSet groups (1-5, 6-7, 8)
    match MATLAB. Next: the default catalog and the constructor's
@@ -289,6 +318,11 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    from the shipped `.mat`; `ACustomCatalogForTest.json` from Octave's
    custom catalog). `CRCompTest` and `CRFitAutoTest` pass; `CRCatTest` to
    be rerun on the final base catalog. README still to update.
+   `CRCatTest` 08 (`SameSymConv(100,39)`) gives MATLAB's two solutions in
+   the other row order (checked numerically). Tests 08 and 15 therefore
+   use `CRTestData('isequal',A,B)`: plain `isequal` under MATLAB; under
+   Octave, sym arrays are compared at random rational points with rows
+   matched as sets (it rejects swapped columns or changed values).
 
 ### Resuming the distributed batches
 
@@ -308,7 +342,7 @@ remain in its `octave/catalog_build/base/`. Do not
 switch revisions in a running worktree. Compare outputs before importing;
 leave mismatches and failure markers out of the assembled inputs.
 
-Memory safety: every 2026-12-25 kill on rfdude53, 54, and 56 was the kernel
+Memory safety: every 2026-12-25 kill on the three worker hosts was the kernel
 enforcing the job's own cgroup cap (`CONSTRAINT_MEMCG`); each host still had
 more than 50 GiB available, and no system-wide or `systemd-oomd` kill
 occurred. Those cgroup kills still raise desktop notifications, so
@@ -324,9 +358,8 @@ instead: one entry at a time, the per-process limit, and a 5 s watchdog
 `CRCAT_MIN_AVAIL_MB` (default 16384) or memory pressure rises, before the
 OS acts. A tripped entry gets a `guard` failure marker.
 
-Fleet runs use user units `crcat-g0`…`g5` on rfdude53, `g0`…`g4` on
-rfdude54 and rfdude56, and `g0`…`g2` on rfdude55 (one CPU, guard floor
-16 GiB; 20 GiB on rfdude55), each running `run_guarded.sh` over
+Fleet runs used user units `crcat-g0`…`gN` on four 16–20 CPU, 60 GiB hosts
+(one CPU each, guard floor 16 GiB; 20 GiB on the desktop), each running `run_guarded.sh` over
 a share of IDs balanced by earlier runtimes. The runs at `aff9307` (900 s,
 then 3600 s for timeouts) had no OOM events or guard trips. The run started
 2026-12-25 12:30 at `573cba5` first reruns the open IDs above into `base/`,
