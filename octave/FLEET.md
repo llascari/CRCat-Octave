@@ -34,17 +34,29 @@ three layers, from inner to outer:
 
 1. **Per-process virtual-memory limit** `CRCAT_MEM_LIMIT_MB` (the scripts
    apply `ulimit -v`). A runaway job fails its own allocation and is
-   recorded (`.fail` with status `memory`) instead of being killed. 2560 MB
-   suffices for SameSet; 4096 MB for generation. Some entries need 8192 MB.
-   Values below 2560 make OpenBLAS fail at startup.
+   recorded (`.fail` with status `memory`) instead of being killed. The
+   limit is on address space (VmSize), which is well above the resident
+   memory. 2560 MB suffices for most SameSet Ids but gives SymPy
+   `MemoryError`s on others; use 8192 MB together with the guard below.
+   Generation needs 4096 MB, some entries 8192 MB. Values below 2560 make
+   OpenBLAS fail at startup.
 2. **`OPENBLAS_NUM_THREADS=1`.** OpenBLAS reserves buffers per thread; on a
    20-CPU host that alone exceeds a 2560 MB limit at startup. One thread per
    job is also the right CPU budget.
-3. **Unit cap** `MemoryMax` with `MemorySwapMax=0`, as a backstop only. The
-   limit applies to Octave and to its SymPy child separately, so use
-   `MemoryMax > JOBS * 2 * CRCAT_MEM_LIMIT_MB`.
+3. **Unit cap** `MemoryMax` with `MemorySwapMax=0`. The per-process limit
+   applies to Octave and to its SymPy child separately, so
+   `MemoryMax > JOBS * 2 * CRCAT_MEM_LIMIT_MB` is the strictly safe rule;
+   with 8192 MB that allows few jobs, so rely on the per-host guard instead.
+4. **Per-host guard** `octave/tools/fleet_guard.sh`, one `crcat-guard` unit
+   per host. Every 15 s it SIGKILLs the single largest job of any
+   `crcat-ss*` unit above 85% of its `MemoryMax`, or when the host's
+   MemAvailable is below `GUARD_MIN_GB` (default 6), before the cgroup or
+   kernel OOM killer acts. Kills are logged in its journal
+   (`journalctl --user -u crcat-guard | grep killed`); the Id gets a
+   `.fail` and is rerun. Tested with a dummy unit: only the dummy was
+   killed, at 564 of 600 MB, with no OOM event.
 
-Plus a **host guard**: `octave/tools/fleet_monitor.sh` stops the optional
+Plus a **fleet monitor**: `octave/tools/fleet_monitor.sh` stops the optional
 extra unit (`PREFIX2`) on any host whose available memory falls below
 `CRCAT_GUARD_GB` (default 8) and exits with an alert on any OOM event.
 For generation on shared machines, `octave/tools/run_guarded.sh` runs one
@@ -107,6 +119,8 @@ every Id that has the same flagSig. Its cost grows with the group size: the
      /bin/bash octave/tools/sameset_catalog.sh octave/Catalogs/ABaseCatalog.json 1 623 10 21600 $HOME/crcat-ssout'
    ```
 
+   Start the per-host guard as well (section "Memory safety").
+
    The first step of each unit builds the catalog's binary cache (about
    12 min, once per host, in `~/.cache/crcat-octave`).
 
@@ -165,7 +179,16 @@ octave-cli --no-init-file --quiet --eval "addpath('octave','octave/tools'); octa
   `grep 'address space' /proc/PID/limits`. A templated launch command once
   rewrote `CRCAT_MEM_LIMIT_MB` into another name, so jobs silently ran
   with the 4096 MB default.
-- A running job's limit can be lowered without a restart:
-  `prlimit --pid PID --as=BYTES:BYTES` (keep it above the current
-  `VmSize` in `/proc/PID/status`; later allocations beyond it fail
-  gracefully).
+- Do not lower running jobs' limits with `prlimit --as` to fit a unit cap.
+  Re-applying `VmSize + 512 MB` every poll ratcheted the limits down and
+  caused most of the SymPy `MemoryError`s and the follow-on
+  `A(..,I,..) = []: index out of bounds` errors (a failed numeric case is
+  dropped in `CRComp.Eval`). Use the guard instead. Non-root users cannot
+  raise a lowered hard limit again.
+- Some Ids need more than 6 h (larger flagSig groups); the rerun pass uses
+  86400 s.
+- Rerun pass while other units still run: use a separate output directory
+  (a unit skips Ids whose `.json` exists, including `"status":"error"`
+  ones). To stop a running unit from starting Ids handed to another host,
+  write placeholder files `NNNN.json` with `"status":"delegated"` into its
+  output directory, and never collect those.

@@ -289,6 +289,19 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    (`crcat-ss`, Ids largest group first, 6 h per Id) and a reverse unit
    (`crcat-ss2`), outputs in each host's own output directory.
    Status at 20:50: 109 results trusted; the rest being (re)computed.
+   **Status 2026-12-26 07:10:** 473 Ids `ok`; 150 left (37 `error`, 113
+   without a result, many after 6 h timeouts). A rerun pass `crcat-ss3`
+   (8192 MB per process, 24 h per Id, separate output directory
+   `/tmp/ss3` on each host, Id lists from the remaining set) started at
+   07:05 on three hosts; a fourth host finishes its own queue first
+   (its unstarted Ids were delegated with `"status":"delegated"`
+   placeholders, never to be collected). Collect `ok` results from both
+   output directories.
+   - **Memory lesson:** the monitor had re-applied `prlimit --as`
+     `VmSize + 512 MB` to running jobs every poll, which ratcheted limits
+     down and caused most `MemoryError` and `index out of bounds` errors.
+     Replaced by the per-host guard `octave/tools/fleet_guard.sh`
+     (see [FLEET.md](FLEET.md)).
    - **OpenBLAS lesson:** jobs without `OPENBLAS_NUM_THREADS=1` exceed the
      2560 MB per-process limit inside numeric calls. `CRComp.Eval` catches
      the failure and drops the case silently, so results can be wrong while
