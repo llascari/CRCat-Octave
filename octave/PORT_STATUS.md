@@ -323,14 +323,32 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
      `Trivial`/`NoXfrm` swaps at singular points or kept fleet results.
    - Scripts and intermediate data are not tracked (`octave/local/`);
      the method above is enough to redo it.
-   Assemble with SameSet (command above), commit `ABaseCatalog.json`,
-   rerun `CRCatTest` (15 and 16 need SameSet), then build the default
-   catalog (`CRCat('default')`, about 2 h, 17 GiB unit) and commit
-   `ADefaultCatalog.json`; finalize README.
+   Done: `ABaseCatalog.json` assembled with SameSet and committed
+   (`204ab93`); `CRCatTest` 16/16 passes.
 4. Custom catalog: done. `octave/Catalogs/ACustomCatalog.json`, 8 entries
    (entry 8 took 31 min), flagSig, rows and SameSet groups (1-5, 6-7, 8)
-   match MATLAB. Next: the default catalog and the constructor's
-   `'default'` path.
+   match MATLAB.
+   **Default catalog: done (2026-12-26).** `CRCat('default')` (base +
+   custom, `Append` -> `SameSet` with Octave `solve` for the new pairs)
+   wrote `octave/Catalogs/ADefaultCatalog.json` in 73 min (4.4 GB peak;
+   run in a systemd user unit with `MemoryMax=17G` and `ulimit -v 8 GiB`).
+   The first build left six pairs `EqnNotFound` (625-628 -> 239/413,
+   630 -> 15), exactly the pairs MATLAB's catalog has as `EqnNotFound`;
+   substitution gives short, exact transforms for all six (response error
+   2e-16). `SameSetOne` therefore now falls back to `SameCompose`
+   (substitution through `ComposeXfrm`, rejected if any element is
+   constant, `Compose` marker above 20,000 characters) when `solve`
+   finds nothing for an exact fit; the catalog was rebuilt with it and has
+   no `EqnNotFound` custom pairs. Other differences from MATLAB's custom
+   rows: Octave finds transforms 624 -> 239/413/500/624-628 and
+   631 -> 169/334 (MATLAB `NoXfrm`), and gives `Nil` for 629/630 -> 78 etc.
+   and 631 -> 369 (no `symEL` in Octave's base entry; see "Final base
+   entries"). Every stored transform from or to a custom entry (51) was
+   checked by `CRComp.Transform` and `Eval` (relative error below 1e-8).
+   This found an upstream bug: `Transformation` returned `fromVar = symV`,
+   which omits fixed elements, so `Transform` failed from any fixed-element
+   entry (MATLAB too: "Sizes of second and third arguments must match"
+   for 625 -> 500). It now returns `symVn`.
 5. Test fixtures: `CRTestData` reads/writes JSON under Octave (converted
    from the shipped `.mat`; `ACustomCatalogForTest.json` from Octave's
    custom catalog). `CRCompTest` and `CRFitAutoTest` pass; `CRCatTest` to
@@ -453,3 +471,7 @@ Discussed 2026-12-24 as an option, not a decision. The Octave port continues.
   entries verified and committed. Chunked JSON import, SameSet cache
   warm-up and per-process memory cap; full SameSet run started. Custom
   catalog generated: entries 1–7 match MATLAB's flagSig and row counts.
+- 2026-12-26: base SameSet finished by plain-SymPy substitution and
+  verified (`204ab93`); `Compose` markers for long transforms. Default
+  catalog built with `CRCat('default')`; `SameSetOne` falls back to
+  substitution (`SameCompose`) when `solve` misses a transform.

@@ -543,6 +543,29 @@
         end % ComposeXfrm
 
 
+        function theEqn = SameCompose( theCat,theFromId,theToId,theRows )
+            % Eqn = SameCompose( Cat,FromId,ToId,Rows ): Transform from FromId to
+            % ToId by substitution (ComposeXfrm), tidied with CRSimplify. Returns
+            % a Compose marker if too long to store, [] if any element is constant.
+            theEqn = [];
+            if isempty( theRows )
+                return
+            end % if isempty
+            aEqn = theCat.ComposeXfrm( theFromId,theToId,theRows(:).' );
+            for iE = 1:numel( aEqn )
+                if isempty( symvar( aEqn(iE) ) )
+                    return % A constant element: not a usable transform.
+                end % if isempty
+            end % for iE
+            if numel( char(aEqn) ) > 20000
+                theEqn = [theCat.ConstCompose ':' sprintf('%d,',theRows(:).')];
+                theEqn(end) = [];
+            else
+                theEqn = CRSimplify( aEqn );
+            end % if numel
+        end % SameCompose
+
+
         %
         % Regular functions follow...
         %
@@ -913,7 +936,9 @@
             theCat.CheckId(theFromId,1);
             theCat.CheckId(theToId,1);
             
-            theTransform = struct( 'fromId',theFromId, 'fromVar',theCat.list(theFromId).symV, ...
+            % symVn: transforms are in terms of all FromId elements, including
+            % fixed ones (symV omits these; MATLAB's subs failed for them).
+            theTransform = struct( 'fromId',theFromId, 'fromVar',theCat.list(theFromId).symVn, ...
                                    'toId',theToId, 'toVar',theCat.list(theToId).symV, ...
                                    'eqn',[] ); % Return structure allocated.
             
@@ -2909,6 +2934,13 @@
                             fprintf('t'); % The fit resulted in a trivial regen Id.
                         else
                             aSolve = theCat.SameSymConv( iBaseId,iSameId ); % Solve for the transformation equations.
+                            if isempty(aSolve) && all( aRmsError >= 0 )
+                                % solve can miss transforms that exist. Fall back to
+                                % substitution (as used for the base catalog SameSet):
+                                % iSameId symEL rows that fit, with symC replaced by the
+                                % iBaseId coefficients. Rejected if any element is constant.
+                                aSolve = theCat.SameCompose( iBaseId,iSameId,find( aRmsError < aRmsErrorLimit ) );
+                            end % if isempty
                             if ~isempty(aSolve)
                                 aNewSymSame{iSame} = aSolve;
                                 fprintf('*'); % Found a solution for transformation equations.

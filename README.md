@@ -30,16 +30,22 @@ take seconds. The cache can be deleted at any time.
 
 Status:
 
-- Base catalog: all 623 entries generated (`octave/catalog_build/base/`);
-  the assembled `octave/Catalogs/ABaseCatalog.json` with equivalence
-  transforms (SameSet) is still being computed. Every transfer-function
-  signature matches
-  the MATLAB catalog. A few entries have fewer (or verified additional)
-  synthesis solutions, and nine that have them in MATLAB have none; see
-  `octave/PORT_STATUS.md` for the list and reasons.
+- Base catalog: all 623 entries generated (`octave/catalog_build/base/`)
+  and assembled with equivalence transforms (SameSet) in
+  `octave/Catalogs/ABaseCatalog.json`. Every transfer-function signature
+  matches the MATLAB catalog. A few entries have fewer (or verified
+  additional) synthesis solutions, and nine that have them in MATLAB have
+  none; see `octave/PORT_STATUS.md` for the list and reasons.
 - Custom catalog: all 8 entries match MATLAB, including SameSet groups.
-- Tests: `CRFitTest`, `CRCompTest` and `CRFitAutoTest` pass. Test fixtures
-  are read from same-named JSON files in `CRCatTestData/` under Octave.
+- Default catalog (`CRCat('default')`, base + custom):
+  `octave/Catalogs/ADefaultCatalog.json`, built by Octave. Transforms that
+  `solve` does not find are computed by substitution, so six custom pairs
+  that are `EqnNotFound` in MATLAB have transforms here.
+- Very long transforms are stored as `'Compose:...'` markers and composed
+  on demand by `Transformation`.
+- Tests: `CRCatTest`, `CRFitTest`, `CRCompTest` and `CRFitAutoTest` pass.
+  Test fixtures are read from same-named JSON files in `CRCatTestData/`
+  under Octave.
 - Symbolic results can differ in form from MATLAB's (SymPy instead of the
   MATLAB Symbolic Math Toolbox) while being mathematically equivalent.
 
