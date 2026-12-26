@@ -281,48 +281,52 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
    SameSet fitted with wrong synthesis equations. Entry files were never
    affected (generation starts from an empty catalog). The binary cache key
    now includes a loader version (`aLoader` in `load_catalog_json.m`).
-   **Final SameSet run (started 2026-12-25 16:02, in progress):** on the
-   final 623-entry catalog (assembled without SameSet from the committed
-   `octave/catalog_build/base/`, md5 `43fe225dad27f63de6d1ca76f26819a1`;
-   regenerate it with the assemble command above if needed), on four hosts
-   as described in [FLEET.md](FLEET.md): per host a forward unit
-   (`crcat-ss`, Ids largest group first, 6 h per Id) and a reverse unit
-   (`crcat-ss2`), outputs in each host's own output directory.
-   Status at 20:50: 109 results trusted; the rest being (re)computed.
-   **Status 2026-12-26 07:10:** 473 Ids `ok`; 150 left (37 `error`, 113
-   without a result, many after 6 h timeouts). A rerun pass `crcat-ss3`
-   (8192 MB per process, 24 h per Id, separate output directory
-   `/tmp/ss3` on each host, Id lists from the remaining set) started at
-   07:05 on three hosts; a fourth host finishes its own queue first
-   (its unstarted Ids were delegated with `"status":"delegated"`
-   placeholders, never to be collected). Collect `ok` results from both
-   output directories.
-   - **Memory lesson:** the monitor had re-applied `prlimit --as`
-     `VmSize + 512 MB` to running jobs every poll, which ratcheted limits
-     down and caused most `MemoryError` and `index out of bounds` errors.
-     Replaced by the per-host guard `octave/tools/fleet_guard.sh`
-     (see [FLEET.md](FLEET.md)).
-   - **OpenBLAS lesson:** jobs without `OPENBLAS_NUM_THREADS=1` exceed the
-     2560 MB per-process limit inside numeric calls. `CRComp.Eval` catches
-     the failure and drops the case silently, so results can be wrong while
-     reporting `ok`; a second dropped case then errors with
-     `A(..,I,..) = []: index out of bounds` (Eval line 292; an inherited
-     bug: the deletion index does not account for earlier deletions).
-     Reproduced on Id 16: error without the setting, `ok` in 79 s with it.
-     Every result from a unit without the setting was moved to a
-     `suspect/` folder (not to be used) and is being rerun.
-   - The 63-member flagSig group (Ids 30, 33, 37, 43, …) needs 30 min to
-     over 3.5 h per Id; 2 h was too short (26 timeouts, rerun at 6 h).
-   - Ids 210, 474, 619 failed on memory/timeout; rerun alone with
-     `CRCAT_MEM_LIMIT_MB=8192` (`MemoryMax=17G`) after the fleet run,
-     with any other `.fail`/`error` Ids.
-   - Then: collect into `octave/catalog_build/sameset_ABaseCatalog/`,
-     check every `status` is `ok`, assemble with SameSet (command above),
-     spot-check `sameId` against the reference (Ids 1, 50, 200 matched
-     before), commit the results and `ABaseCatalog.json`; rerun
-     `CRCatTest` (test 15 needs SameSet), then build the default catalog
-     (`CRCat('default')`, about 2 h, 17 GiB unit) and commit
-     `ADefaultCatalog.json`; finalize README.
+   **Final SameSet (2026-12-26): plain-SymPy substitution, not `solve`.**
+   The four-host Octave run ([FLEET.md](FLEET.md)) gave 477 Ids `ok` and
+   was then stopped: a review found its remaining failures came from code
+   bugs (an unbounded `simplify` in `SameSymConv`, a double-precision `Y`
+   in `SameSetOne`, the all-rows fit test, `CRComp.Eval` row deletion)
+   and that `solve` is not needed. These are fixed in the source. A
+   transform i -> j (same flagSig, same `symC`) is `symEL` of j with its
+   coefficient symbols replaced by i's coefficients (`aK`/`bK` = the
+   coefficient of s^K in `symA`/`symB` of i), so the remaining work was
+   done with SymPy alone:
+   - Kept the 477 `ok` fleet files, except for the pairs the review
+     flagged (`EqnNotFound`/`NoXfrm` although the target fits exactly);
+     those, and all pairs of the 146 Ids without a result, were rebuilt.
+   - Pair codes follow `SameSetOne`: `Nil` (target has no `symEL`),
+     `NoXfrm` (no exact fit), `Trivial` (any fitted value at `testEL`
+     beyond 1e10 or below 1e-10), the base `symVn` for i == j, otherwise
+     the substituted rows that are exact at two points (`testEL` and a
+     random point, 60 digits); a row with a constant element gives
+     `EqnNotFound`, as in `SameSymConv`. Where these numeric classes
+     disagreed (a singular point, or fit at one point only), the patched
+     `SameSetOne` fit test decided (`octave/tools/sameset_fitprobe.m`,
+     160 pairs, including 30 controls that all reproduced).
+   - Transforms are tidied (rational parts factored, 10 s limit per
+     element, kept only if exact at a rational point). If still longer
+     than 20,000 characters (665 of 2,906), the entry is the marker
+     `'Compose:r1,r2,...'` (rows of the target's `symEL`), which
+     `Transformation` composes on demand (`ComposeXfrm`, one SymPy call).
+     `TransformMap`, `FindOrder` and `Relationship` treat it as a stored
+     transform. Inline, the base catalog would grow by about 70 MB.
+   - Every one of the 2,906 rebuilt transforms was checked: each stored
+     row reproduces the base coefficients to better than 1e-20 at `testEL`.
+   - Against MATLAB's shipped catalog (15,332 pairs): 14,467 agree. Of the
+     rest, 515 come from Octave and MATLAB disagreeing on which entries
+     have `symEL` (see "Final base entries" above); 240 are transforms
+     MATLAB's `solve` did not find (`EqnNotFound`; 55 of them to Id 327,
+     including the five pairs `SameSymConv` skips); 40 MATLAB transforms
+     are `NoXfrm` here because Octave's equivalent `symEL` of the target
+     is 0/0 at the base coefficients (targets 550, 557, 566 and similar;
+     MATLAB's `symEL` has another form); the remaining ~70 are
+     `Trivial`/`NoXfrm` swaps at singular points or kept fleet results.
+   - Scripts and intermediate data are not tracked (`octave/local/`);
+     the method above is enough to redo it.
+   Assemble with SameSet (command above), commit `ABaseCatalog.json`,
+   rerun `CRCatTest` (15 and 16 need SameSet), then build the default
+   catalog (`CRCat('default')`, about 2 h, 17 GiB unit) and commit
+   `ADefaultCatalog.json`; finalize README.
 4. Custom catalog: done. `octave/Catalogs/ACustomCatalog.json`, 8 entries
    (entry 8 took 31 min), flagSig, rows and SameSet groups (1-5, 6-7, 8)
    match MATLAB. Next: the default catalog and the constructor's

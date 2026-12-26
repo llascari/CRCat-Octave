@@ -401,6 +401,37 @@ function CRCatTest(theOptionStr)
         end
     end % if aUpDate, Test 15
 
+
+    % Transforms stored as Compose markers must give the same response.
+    aTestName = 'Test 16: ';
+    if ~aUpDate
+        fprintf('%sRunning ... ',aTestName);
+        aFromId = 0;
+        for iId = 1:numel( aBigCat.list )
+            iSame = find( cellfun( @(e) aBigCat.IsCompose(e),aBigCat.list(iId).symSame ),1 );
+            if ~isempty( iSame )
+                aFromId = iId;
+                aToId = aBigCat.list(iId).sameId(iSame);
+                break;
+            end % if ~isempty
+        end % for iId
+        if aFromId == 0
+            fprintf('%sSkipped, no Compose entries.\n',aTestName);
+        else
+            aFreq = linspace(1,10,20);
+            aFrom = CRComp( aFromId,aBigCat );
+            aTo = aFrom.Transform( aToId,aBigCat );
+            aYFrom = aFrom.Eval( aFreq );
+            aYTo = aTo.Eval( aFreq );
+            aErr = max( abs( aYTo - aYFrom(1,:) ),[],2 ) ./ max( abs(aYFrom(1,:)) );
+            if ~isempty( aErr ) && all( aErr < 1e-8 )
+                fprintf('%sOK   \n',aTestName);
+            else
+                fprintf('%sFAILED (Id %d to %d).\n',aTestName,aFromId,aToId);
+            end
+        end % if aFromId
+    end % if ~aUpDate, Test 16
+
     
     fprintf('CRCatTest finished.\n');
     

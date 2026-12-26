@@ -1,0 +1,1 @@
+{"format": "CRCat-Octave-SameSet-1", "id": 23, "name": "IV-3", "status": "ok", "message": "", "seconds": 4, "tools": "Octave 11.3.0, symbolic 3.2.2, SymPy 1.14.0", "sameId": 23, "symSame": {"octave_cell_format": "CRCat-Octave-Cell-1", "shape": [1, 1], "entries": [{"kind": "sym", "payload": {"octave_sym_format": "CRCat-Octave-Sym-1", "shape": [1, 3], "values": ["R", "L", "C"]}}]}}

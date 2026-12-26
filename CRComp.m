@@ -289,7 +289,11 @@
                         theY(iCase,:) = double( subs(aSymYs, s, CRSymNum(aFreqjw)) ); % A row vector is expected.
                     end
                 catch
-                    theY(iCase,:) = []; % Solution is no good, keep on going and find others.
+                    if aAsVpa % Keep one row per case; a deleted row shifts later rows.
+                        aYVpa(iCase,:) = NaN;
+                    else
+                        theY(iCase,:) = NaN;
+                    end
                 end % try
             end % iCase
             if aAsVpa

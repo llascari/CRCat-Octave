@@ -481,6 +481,68 @@
         end % ConstEqnNotFound
 
 
+        function theConst = ConstCompose( ~ )
+            % Const = ConstCompose: Prefix of a symSame entry 'Compose:r1,r2,...'
+            % for a transform too long to store. Transformation composes it on
+            % demand from rows r1,r2,... of the SameId symEL (see ComposeXfrm).
+            theConst = 'Compose';
+        end % ConstCompose
+
+
+        function theFlag = IsCompose( theCat,theEqn )
+            % Flag = IsCompose( Cat,Eqn ): True if Eqn is a ConstCompose marker.
+            theFlag = ischar( theEqn ) && strncmp( theEqn,[theCat.ConstCompose ':'],numel(theCat.ConstCompose)+1 );
+        end % IsCompose
+
+
+        function theEqn = ComposeXfrm( theCat,theFromId,theToId,theRows )
+            % Eqn = ComposeXfrm( Cat,FromId,ToId,Rows ): Transform equations from
+            % FromId to ToId (same flagSig), rows Rows of the ToId synthesis
+            % equations, symEL, with its coefficient symbols, symC, replaced by
+            % the coefficients of symA and symB of FromId.
+            aEL = theCat.list(theToId).symEL( theRows,: );
+            aC = theCat.list(theToId).symC;
+            aFrom = theCat.list(theFromId);
+            if exist( 'OCTAVE_VERSION','builtin' )
+                % One SymPy call; subs through the Octave bridge is slow for long equations.
+                aELT = aEL.';
+                aStr = cell( 1,numel(aELT) );
+                for iE = 1:numel( aELT )
+                    aStr{iE} = char( aELT(iE) ); % Row-major order.
+                end % for iE
+                aCStr = cell( 1,numel(aC) );
+                for iE = 1:numel( aC )
+                    aCStr{iE} = char( aC(iE) );
+                end % for iE
+                aCode = { 'import json, re'
+                          'pat = re.compile(r"\b([RLC]\w*|[ab]\d+|s)\b(?!\s*\()")'
+                          'def conv(v):'
+                          '    return sp.sympify(v, locals={n: sp.Symbol(n) for n in pat.findall(v)})'
+                          'a, b, names, el, nr = json.loads(_ins[0])'
+                          's = sp.Symbol("s")'
+                          'A, B = [sp.Poly(sp.expand(conv(v)), s) for v in (a, b)]'
+                          'c = {sp.Symbol(n): (A if n[0] == "a" else B).coeff_monomial(s**int(n[1:])) for n in names}'
+                          'ex = [conv(v).xreplace(c) for v in el]'
+                          'return sp.Matrix(nr, len(ex) // nr, ex),' };
+                theEqn = pycall_sympy__( aCode,jsonencode( { char(aFrom.symA),char(aFrom.symB),aCStr,aStr,rows(aEL) } ) );
+            else
+                syms s
+                aCoef = sym( zeros(size(aC)) );
+                for iE = 1:numel( aC )
+                    aName = char( aC(iE) );
+                    if aName(1) == 'a'
+                        aPoly = aFrom.symA;
+                    else
+                        aPoly = aFrom.symB;
+                    end % if aName
+                    aPower = str2double( aName(2:end) );
+                    aCoef(iE) = subs( diff(aPoly,s,aPower),s,0 )/factorial(aPower); % Coefficient of s^aPower.
+                end % for iE
+                theEqn = subs( aEL,aC,aCoef );
+            end % if exist
+        end % ComposeXfrm
+
+
         %
         % Regular functions follow...
         %
@@ -862,6 +924,10 @@
             end % if numel
             
             theTransform.eqn = theCat.list(theFromId).symSame{index};
+            if theCat.IsCompose( theTransform.eqn ) % Stored as rows of ToId symEL to compose.
+                aRows = str2double( strsplit( theTransform.eqn(numel(theCat.ConstCompose)+2:end),',' ) );
+                theTransform.eqn = theCat.ComposeXfrm( theFromId,theToId,aRows );
+            end % if IsCompose
                 
         end % Transformation
         
@@ -896,7 +962,7 @@
                     iSameId = theCat.list( iBaseId ).sameId(iSame);
                     aSolve = theCat.list( iBaseId ).symSame{ iSame };
                     fprintf(' %d',iSameId);
-                    if isa( aSolve,'sym' )
+                    if isa( aSolve,'sym' ) || theCat.IsCompose( aSolve )
                         fprintf('*'); % A solution for transformation equations is present.
                     elseif ~ischar(aSolve)
                         error('Bad data in Id=%d symSame for Id=%d. Must be sym equations or character data.',iBaseId,iSameId)
@@ -990,7 +1056,7 @@
             for iSame = 1:numel(theCat.list(theId).sameId)
                 aNumRLC = theCat.NumRLCn( theCat.list(theId).sameId(iSame) );
                 aSymSame = theCat.list(theId).symSame{iSame};
-                if ischar(aSymSame) % Check in case solve did not find a transform that fitting test says must exist.
+                if ischar(aSymSame) && ~theCat.IsCompose(aSymSame) % Check in case solve did not find a transform that fitting test says must exist.
                     if strcmp( aSymSame,theCat.ConstEqnNotFound ) && aNumRLC < theOrder
                         theOrder = aNumRLC;
                     end % if strcmp
@@ -1075,6 +1141,9 @@
             end % if isempty(iFrom2To)
             % Transform equations, or string saying what the situation is.
             aFrom2To = theCat.list(aFromId).symSame{iFrom2To};
+            if theCat.IsCompose( aFrom2To )
+                aFrom2To = sym( 1 ); % Stored transform; only its existence matters here.
+            end % if IsCompose
             % Is there, or could there be, a transform for this, the forward direction?
             aFrom2ToExists = isa( aFrom2To,'sym' ) || ( ischar( aFrom2To ) && strcmp( aFrom2To, theCat.ConstEqnNotFound ) );
 
@@ -1087,6 +1156,9 @@
             end % if isempty(iTo2From)
             % Transform equations, or string saying what the situation is.
             aTo2From = theCat.list(aToId).symSame{iTo2From};
+            if theCat.IsCompose( aTo2From )
+                aTo2From = sym( 1 ); % Stored transform; only its existence matters here.
+            end % if IsCompose
             % Is there, or could there be, a transform in this, the reverse direction?
             aTo2FromExists = isa( aTo2From,'sym' ) || ( ischar( aTo2From ) && strcmp( aTo2From, theCat.ConstEqnNotFound ) );
 
@@ -1955,7 +2027,7 @@
                 return
             end % if isempty
             
-            theSymConv = simplify( aSolve ); % One solution per row (CRSolve). simplify added jcr13Apr2017
+            theSymConv = CRSimplify( aSolve ); % Bounded in Octave. One solution per row (CRSolve). simplify added jcr13Apr2017
             
             % if any of the solutions do not have a symbolic variable in them, then that is
             % not a desired solution. See solution for XI-26 -> XII-26 for example.
@@ -2788,7 +2860,8 @@
             fprintf('Solving transforms for %s, Id = %d:',theCat.list(iBaseId).name,iBaseId);
             aRmsErrorLimit = 1e-10; % Accept rms error of a fit less than this amount to be perfect fit.
             aBaseComp = CRComp( iBaseId,theCat ); % Create base component pre-loaded with test RLC values.
-            aBaseY = aBaseComp.Eval(aFreq); % Will attempt to synthesize same response for iSameId component.
+            % Octave: use vpa Y, as SetSynthEqn does. A double Y gives false NoXfrm (even 576 -> 576).
+            aBaseY = aBaseComp.Eval( aFreq,exist('OCTAVE_VERSION','builtin') ~= 0 ); % Will attempt to synthesize same response for iSameId component.
 
             % Transfer previous symSame equations for any unchanged sameId values.
             aNumNew = numel(iNewSameId);
@@ -2830,7 +2903,7 @@
                         aRmsError = 10000; % Large value, to signal no fit.
                     end % ~isempty
 
-                    if aRmsError(1) < aRmsErrorLimit
+                    if any( aRmsError < aRmsErrorLimit ) % Any solution row may be the valid one.
                         if ( any( abs(aSameComp.valEL)>1e10,'all' ) || any( abs(aSameComp.valEL)<1e-10,'all' ) )
                             aNewSymSame{iSame} = theCat.ConstTrivial; % If any short or open RLCs.
                             fprintf('t'); % The fit resulted in a trivial regen Id.
@@ -2839,7 +2912,7 @@
                             if ~isempty(aSolve)
                                 aNewSymSame{iSame} = aSolve;
                                 fprintf('*'); % Found a solution for transformation equations.
-                            elseif aRmsError >= 0
+                            elseif all( aRmsError >= 0 )
                                 aNewSymSame{iSame} = theCat.ConstEqnNotFound;
                                 fprintf('-'); % Found no solution, but there should be one.
                             else % Lilely has fixed elements and no transform found.

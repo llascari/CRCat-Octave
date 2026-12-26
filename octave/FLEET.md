@@ -89,6 +89,13 @@ minutes. Compare outputs with a reference before importing (see
 
 ## SameSet across hosts
 
+**Superseded (2026-12-26):** the final SameSet was finished on one machine
+with plain SymPy substitution, in minutes (see "Final SameSet" in
+[PORT_STATUS.md](PORT_STATUS.md)). The fleet procedure below is kept as
+a record and for very large future catalogs. If you do use it, collect only
+files with `"status":"ok"`; an `error` or placeholder file must never
+replace an `ok` one.
+
 SameSet runs per base Id on the assembled catalog, comparing the Id with
 every Id that has the same flagSig. Its cost grows with the group size: the
 63-member group takes 30 min to over 3.5 h per Id.
