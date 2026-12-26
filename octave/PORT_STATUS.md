@@ -1,6 +1,8 @@
 # GNU Octave standalone port: status and handoff
 
 Read this first when resuming the port. Keep it current with each commit.
+How the port was done (agents, instructions, what worked and what failed):
+[HOW_IT_WAS_DONE.md](HOW_IT_WAS_DONE.md).
 
 ## Goal
 
@@ -321,8 +323,8 @@ synthesis/transforms lazily or progressively, committing Octave-generated caches
      is 0/0 at the base coefficients (targets 550, 557, 566 and similar;
      MATLAB's `symEL` has another form); the remaining ~70 are
      `Trivial`/`NoXfrm` swaps at singular points or kept fleet results.
-   - Scripts and intermediate data are not tracked (`octave/local/`);
-     the method above is enough to redo it.
+   - The scripts are in [tools/sameset_py/](tools/sameset_py/README.md),
+     made runnable from scratch; intermediate data is not tracked.
    Done: `ABaseCatalog.json` assembled with SameSet and committed
    (`204ab93`); `CRCatTest` 16/16 passes.
 4. Custom catalog: done. `octave/Catalogs/ACustomCatalog.json`, 8 entries

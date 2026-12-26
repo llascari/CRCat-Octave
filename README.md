@@ -50,5 +50,9 @@ Status:
   MATLAB Symbolic Math Toolbox) while being mathematically equivalent.
 
 Catalogs can be regenerated with Octave alone; see `octave/PORT_STATUS.md`
-(`octave/tools/generate_catalog.sh`, `assemble_catalog.m`,
-`sameset_catalog.sh`). Regenerating the base catalog takes many CPU hours.
+(`octave/tools/generate_catalog.sh`, `assemble_catalog.m`, and
+`octave/tools/sameset_py/` for SameSet). Regenerating the base catalog takes
+many CPU hours. [octave/HOW_IT_WAS_DONE.md](octave/HOW_IT_WAS_DONE.md)
+describes how the port was made by AI agents, including what worked and
+what did not, and [octave/FLEET.md](octave/FLEET.md) how jobs were spread
+over several machines.
